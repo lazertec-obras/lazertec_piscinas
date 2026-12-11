@@ -1,61 +1,49 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Building2,
   Plus,
   Trash2,
-  Eye,
-  Download,
-  Upload,
-  FileText,
-  DollarSign,
-  Calendar,
+  Building2,
+  CheckCircle2,
+  Circle,
   Cloud,
   CloudOff,
   RefreshCw,
   Database,
-  ChevronDown,
-  ChevronUp,
-  ChevronRight,
-  UserCircle2,
-  CheckCircle2,
-  Circle,
+  X,
+  DollarSign,
+  TrendingUp,
+  Calendar,
+  ClipboardList,
+  Wrench,
+  Package,
+  HardHat,
+  FileText,
+  Receipt,
+  LayoutDashboard,
+  User,
+  Upload,
   AlertTriangle,
+  Clock,
   Sun,
   CloudRain,
-  CloudSun,
-  Camera,
-  Mic,
-  MicOff,
-  Sparkles,
-  Send,
-  Copy,
-  X,
-  Package,
-  Wrench,
-  Hammer,
-  ClipboardCheck,
   BarChart3,
-  ArrowLeft,
-  Search,
-  Loader2,
-  Check,
   FileCheck2,
-  KeyRound,
-  RotateCcw,
-  Receipt,
-  Layers,
+  Paperclip,
+  Copy,
+  Check,
+  Search
 } from 'lucide-react';
 
 // ============================================================================
-// CONFIGURAÇÃO SUPABASE (COLE SUAS CHAVES AQUI PARA PUBLICAR NA VERCEL/ANDROID)
+// CONFIGURAÇÃO PADRÃO DO SUPABASE (COLE SUAS CHAVES AQUI PARA USO NO ANDROID)
 // ============================================================================
-// Ao preencher estas constantes antes do deploy, toda a equipe conectará
-// automaticamente ao banco na nuvem sem precisar configurar no celular.
-const DEFAULT_SUPABASE_URL = 'https://wnmkftffokarupczlfev.supabase.co';
-const DEFAULT_SUPABASE_ANON_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndubWtmdGZmb2thcnVwY3psZmV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3NjAwODcsImV4cCI6MjExMjMzNjA4N30.7lgC2m_wIcfa50rBKWAPqk_kSD_CPGwBZcbWXZaDrtg';
+const DEFAULT_SUPABASE_URL = 'https://nojtlsfhpuesvhhfsbhy.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5vanRsc2ZocHVlc3ZoaGZzYmh5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4Njc0MjMsImV4cCI6MjExMjQ0MzQyM30.E7aTiOmFuNJV6qV1_oJZmLOnbQjYBSYFHl26LGEXJGw';
 
-const SUPABASE_TABLE = 'lazertec_obras';
+const STORAGE_KEY_PROJECTS = 'lazertec_obras_v3';
+const STORAGE_KEY_SUPABASE = 'lazertec_supabase_cfg_v1';
+const STORAGE_KEY_USER = 'lazertec_active_user_v1';
+
 const SUPABASE_SQL_SCRIPT = `-- Script SQL para criar a tabela da Construtora Lazertec no Supabase
 CREATE TABLE IF NOT EXISTS public.lazertec_obras (
   id text PRIMARY KEY,
@@ -70,10 +58,8 @@ CREATE TABLE IF NOT EXISTS public.lazertec_obras (
   updated_by text
 );
 
--- Habilita Row Level Security (RLS)
 ALTER TABLE public.lazertec_obras ENABLE ROW LEVEL SECURITY;
 
--- Política de acesso para leitura e escrita via Anon Key (equipe interna)
 DROP POLICY IF EXISTS "Acesso total equipe Lazertec" ON public.lazertec_obras;
 CREATE POLICY "Acesso total equipe Lazertec"
   ON public.lazertec_obras
@@ -81,1296 +67,2667 @@ CREATE POLICY "Acesso total equipe Lazertec"
   USING (true)
   WITH CHECK (true);`;
 
-// ============================================================================
-// CONFIGURAÇÕES E CONSTANTES DE DOMÍNIO (CONSTRUTORA LAZERTEC)
-// ============================================================================
-
-const USERS = [
-  'Diretoria / Guilherme',
-  'Engenheiro de Obra',
-  'Comprador',
-  'Financeiro',
-];
-
-const CHANNELS = [
-  'Arquiteto (B2B)',
-  'Construtora (B2B)',
-  'Cliente Final (B2C)',
-];
-
-const WORK_STAGES = [
-  'Escavação/Demolição',
-  'Estrutura',
-  'Impermeabilização',
-  'Revestimento',
-  'Montagem',
+const STAGES = [
+  'Pré-Obra / Projetos',
+  'Escavação',
+  'Estrutura / Alvenaria',
+  'Hidráulica & Elétrica',
+  'Revestimento / Vinil',
+  'Acabamento / Pedras',
+  'Casa de Máquinas',
+  'Entrega / Finalizada'
 ];
 
 const WEATHER_OPTIONS = [
-  {
-    id: 'Sol',
-    label: 'Sol / Tempo Bom',
-    color: 'bg-amber-100 text-amber-800 border-amber-200',
-  },
-  {
-    id: 'Chuva',
-    label: 'Chuva (Impacto Obra)',
-    color: 'bg-sky-100 text-sky-800 border-sky-200',
-  },
-  {
-    id: 'Nublado',
-    label: 'Nublado / Parcial',
-    color: 'bg-slate-100 text-slate-700 border-slate-200',
-  },
+  { id: 'sol', label: 'Sol / Normal' },
+  { id: 'nublado', label: 'Nublado' },
+  { id: 'chuva', label: 'Chuva (Parada)' }
 ];
 
-const MATERIAL_STATUSES = [
-  'Solicitado',
-  'Pagar',
-  'Pago a Receber',
-  'Pago Recebido',
+const CONTRACTORS = [
+  'Civil / Alvenaria',
+  'Hidráulica',
+  'Elétrica',
+  'Revestimento / Vinil',
+  'Acabamento / Pedras',
+  'Outros'
 ];
 
-const EQUIPMENT_STATUSES = ['A Comprar', 'Comprado Não Entregue', 'Entregue'];
-
-const EQUIPMENT_CATEGORIES = [
-  'Filtragem & Bombas',
-  'Aquecimento / Trocador',
-  'Iluminação LED & Automação',
-  'Tratamento / Ozônio / Sal',
-  'Dispositivos & Ralos',
-  'Spa / Hidromassagem',
-  'Outros',
+const ITEM_STATUSES = [
+  'A Comprar',
+  'Comprado Não Entregue',
+  'Entregue'
 ];
 
-const CONTRACTORS = ['Civil', 'Revestimento', 'Montagem'];
-
-const TABS = [
-  { id: 'registro', label: 'Registro da Obra', icon: Building2 },
-  { id: 'venda', label: 'Venda', icon: DollarSign },
-  { id: 'operacoes', label: 'Operações', icon: Layers },
-  { id: 'materiais', label: 'Materiais', icon: Package },
-  { id: 'maoDeObra', label: 'Mão de Obra', icon: Hammer },
-  { id: 'equipamentos', label: 'Equipamentos', icon: Wrench },
-  { id: 'checklists', label: 'Checklists', icon: ClipboardCheck },
-  { id: 'relatorios', label: 'Relatórios', icon: BarChart3 },
+const CHANNELS = [
+  'Indicação',
+  'Instagram / Tráfego',
+  'Arquiteto / Parceiro',
+  'Google / Site',
+  'Loja / Showroom'
 ];
-
-const DEFAULT_CHECKLISTS = {
-  Civil: [
-    {
-      id: 'c1',
-      text: 'Locação e gabarito conferidos com projeto arquitetônico',
-      done: true,
-    },
-    {
-      id: 'c2',
-      text: 'Escavação concluída e fundo compactado com lastro de brita/magro',
-      done: true,
-    },
-    {
-      id: 'c3',
-      text: 'Armação dupla CA-50 (laje e paredes) com espaçadores e cobrimento',
-      done: true,
-    },
-    {
-      id: 'c4',
-      text: 'Concretagem monolítica FCK >= 30 MPa com aditivo impermeabilizante',
-      done: false,
-    },
-    {
-      id: 'c5',
-      text: 'Cura úmida executada por mínimo de 7 dias',
-      done: false,
-    },
-  ],
-  Hidráulica: [
-    {
-      id: 'h1',
-      text: 'Passagens de espera (flanges, ralos de fundo, retornos, skimmer) posicionadas',
-      done: true,
-    },
-    {
-      id: 'h2',
-      text: 'Tubulação PVC marrom/soldável classe adequada testada sob pressão',
-      done: false,
-    },
-    {
-      id: 'h3',
-      text: 'Interligação casa de máquinas com registros individuais por linha',
-      done: false,
-    },
-    {
-      id: 'h4',
-      text: 'Dreno de fundo duplo anti-aprisionamento conforme norma ABNT',
-      done: false,
-    },
-  ],
-  Revestimento: [
-    {
-      id: 'r1',
-      text: 'Impermeabilização estrutural (argamassa polimérica + dupla manta asfáltica)',
-      done: false,
-    },
-    {
-      id: 'r2',
-      text: 'Teste de estanqueidade 72h aprovado sem perda de lâmina',
-      done: false,
-    },
-    { id: 'r3', text: 'Proteção mecânica estruturada com tela', done: false },
-    {
-      id: 'r4',
-      text: 'Assentamento de revestimento (Pedra Hijau / Pastilha) com argamassa ACIII-E',
-      done: false,
-    },
-    {
-      id: 'r5',
-      text: 'Rejuntamento epóxi/piscina e limpeza pós-obra',
-      done: false,
-    },
-  ],
-  Montagem: [
-    {
-      id: 'm1',
-      text: 'Instalação de motobombas, filtros e carga filtrante',
-      done: false,
-    },
-    {
-      id: 'm2',
-      text: 'Quadro de comando elétrico com DR, disjuntores e automação',
-      done: false,
-    },
-    {
-      id: 'm3',
-      text: 'Instalação e teste de iluminação LED RGB e trocador de calor',
-      done: false,
-    },
-    {
-      id: 'm4',
-      text: 'Enchimento, tratamento químico inicial e entrega técnica ao cliente',
-      done: false,
-    },
-  ],
-};
 
 // ============================================================================
 // UTILITÁRIOS DE FORMATAÇÃO E CÁLCULO
 // ============================================================================
-
 const formatBRL = (value) => {
   const num = Number(value) || 0;
   return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 };
 
-const formatDateBR = (isoDate) => {
-  if (!isoDate) return '-';
-  const parts = isoDate.split('-');
-  if (parts.length !== 3) return isoDate;
+const todayISO = () => {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const formatDateBR = (iso) => {
+  if (!iso || typeof iso !== 'string') return '-';
+  const parts = iso.split('-');
+  if (parts.length !== 3) return iso;
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 };
 
-const todayISO = () => new Date().toISOString().split('T')[0];
+const sanitizeSupabaseUrl = (raw) => {
+  if (!raw) return '';
+  let clean = raw.trim();
+  const idx = clean.indexOf('/rest/v1');
+  if (idx !== -1) clean = clean.slice(0, idx);
+  return clean.replace(/\/+$/, '');
+};
 
-const uid = (prefix = 'id') =>
-  `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+const getStatusBadgeClass = (status) => {
+  if (status === 'Entregue') {
+    return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+  }
+  if (status === 'Comprado Não Entregue') {
+    return 'bg-amber-100 text-amber-800 border-amber-200';
+  }
+  return 'bg-rose-100 text-rose-800 border-rose-200';
+};
 
-const calcScheduleMetrics = (startDate, endDate) => {
-  if (!startDate)
-    return {
-      daysElapsed: 0,
-      totalDays: 0,
-      percentComplete: 0,
-      isOverdue: false,
-    };
-  const start = new Date(`${startDate}T00:00:00`);
+const calcContractorBudget = (proj, contractor) => {
+  const base = Number(proj?.laborBudgets?.[contractor]) || 0;
+  const additives = (proj?.laborAdditives || [])
+    .filter((a) => a.contractor === contractor)
+    .reduce((acc, a) => acc + (a.type === 'deducao' ? -Math.abs(Number(a.amount) || 0) : Math.abs(Number(a.amount) || 0)), 0);
+  const paid = (proj?.laborPayments || [])
+    .filter((p) => p.contractor === contractor)
+    .reduce((acc, p) => acc + (Number(p.amount) || 0), 0);
+  const total = Math.max(0, base + additives);
+  const balance = Math.max(0, total - paid);
+  const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+  return { base, additives, total, paid, balance, pct };
+};
+
+const calcScheduleMetrics = (proj) => {
+  const start = proj?.startDate ? new Date(`${proj.startDate}T00:00:00`) : null;
+  const plannedDays = Math.max(1, Number(proj?.plannedDays) || 45);
+  let end = proj?.expectedEndDate ? new Date(`${proj.expectedEndDate}T00:00:00`) : null;
+
+  if (start && !end) {
+    end = new Date(start.getTime() + plannedDays * 86400000);
+  }
+
+  if (!start || Number.isNaN(start.getTime())) {
+    return { elapsedDays: 0, totalDays: plannedDays, pct: 0, overdueDays: 0, isOverdue: false };
+  }
+
   const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  const diffMs = now.getTime() - start.getTime();
-  const daysElapsed = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+  const totalDays = end && !Number.isNaN(end.getTime())
+    ? Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000))
+    : plannedDays;
 
-  if (!endDate)
-    return { daysElapsed, totalDays: 0, percentComplete: 0, isOverdue: false };
-  const end = new Date(`${endDate}T00:00:00`);
-  const totalDays = Math.max(
-    1,
-    Math.floor((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
-  );
-  const rawPct = Math.round((daysElapsed / totalDays) * 100);
-  const percentComplete = Math.min(100, Math.max(0, rawPct));
+  const elapsedDays = Math.max(0, Math.round((now.getTime() - start.getTime()) / 86400000));
+  const rawPct = Math.round((elapsedDays / totalDays) * 100);
+  const isFinished = proj?.status === 'Entrega / Finalizada';
+  const overdueDays = !isFinished && elapsedDays > totalDays ? elapsedDays - totalDays : 0;
+
   return {
-    daysElapsed,
+    elapsedDays,
     totalDays,
-    percentComplete,
-    isOverdue: now.getTime() > end.getTime(),
+    pct: isFinished ? 100 : Math.min(100, Math.max(0, rawPct)),
+    overdueDays,
+    isOverdue: overdueDays > 0
   };
 };
 
-const fileToBase64 = (file) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
+const calcProjectMetrics = (proj) => {
+  const baseSale = Number(proj?.saleValue) || 0;
+  const additives = (proj?.saleAdditives || []).reduce(
+    (acc, a) => acc + (a.type === 'deducao' ? -Math.abs(Number(a.amount) || 0) : Math.abs(Number(a.amount) || 0)),
+    0
+  );
+  const totalSale = Math.max(0, baseSale + additives);
+  const taxRate = Number(proj?.taxRate) || 0;
+  const taxValue = totalSale * (taxRate / 100);
+  const netSale = totalSale - taxValue;
+
+  const received = (proj?.receipts || []).reduce((acc, r) => acc + (Number(r.amount) || 0), 0);
+  const balanceToReceive = Math.max(0, totalSale - received);
+  const receivedPct = totalSale > 0 ? Math.min(100, Math.round((received / totalSale) * 100)) : 0;
+
+  const matCost = (proj?.materials || []).reduce(
+    (acc, m) => acc + (Number(m.quantity) || 0) * (Number(m.unitPrice) || 0),
+    0
+  );
+  const eqCost = (proj?.equipments || []).reduce(
+    (acc, e) => acc + (Number(e.quantity) || 0) * (Number(e.unitPrice) || 0),
+    0
+  );
+  const labCost = (proj?.laborPayments || []).reduce((acc, l) => acc + (Number(l.amount) || 0), 0);
+  const civilLabCost = (proj?.laborPayments || [])
+    .filter((l) => l.contractor === 'Civil / Alvenaria')
+    .reduce((acc, l) => acc + (Number(l.amount) || 0), 0);
+
+  const totalCost = matCost + eqCost + labCost;
+  const costPct = totalSale > 0 ? Math.round((totalCost / totalSale) * 100) : 0;
+  const civilCostPct = totalSale > 0 ? Math.round((civilLabCost / totalSale) * 100) : 0;
+
+  const previsaoMaterialApenas = (proj?.materials || [])
+    .filter((m) => m.status === 'A Comprar')
+    .reduce((acc, m) => acc + (Number(m.quantity) || 0) * (Number(m.unitPrice) || 0), 0);
+
+  const previsaoEquipApenas = (proj?.equipments || [])
+    .filter((e) => e.status === 'A Comprar')
+    .reduce((acc, e) => acc + (Number(e.quantity) || 0) * (Number(e.unitPrice) || 0), 0);
+
+  const previsaoGastosMaterial = previsaoMaterialApenas + previsaoEquipApenas;
+
+  const totalPlannedLabor = CONTRACTORS.reduce(
+    (acc, c) => acc + calcContractorBudget(proj, c).total,
+    0
+  );
+  const previsaoGastosMdo = Math.max(0, totalPlannedLabor - labCost);
+  const previsaoGastosTotal = previsaoGastosMaterial + previsaoGastosMdo;
+
+  const schedule = calcScheduleMetrics(proj);
+  const profit = netSale - totalCost;
+  const marginPct = totalSale > 0 ? Math.round((profit / totalSale) * 100) : 0;
+
+  return {
+    baseSale,
+    additives,
+    totalSale,
+    taxRate,
+    taxValue,
+    netSale,
+    received,
+    balanceToReceive,
+    receivedPct,
+    matCost,
+    labCost,
+    civilLabCost,
+    eqCost,
+    totalCost,
+    costPct,
+    civilCostPct,
+    previsaoGastosMaterial,
+    totalPlannedLabor,
+    previsaoGastosMdo,
+    previsaoGastosTotal,
+    schedule,
+    profit,
+    marginPct
+  };
+};
 
 // ============================================================================
-// DADOS INICIAIS DE DEMONSTRAÇÃO (CONSTRUTORA LAZERTEC)
+// DADOS INICIAIS DE EXEMPLO
 // ============================================================================
+const createDefaultChecklists = () => [
+  { id: 'ck-1', group: 'Pré-Obra', task: 'Conferência de medidas e projeto executivo', done: true, checker: 'Engenharia', checkedAt: '2026-10-05' },
+  { id: 'ck-2', group: 'Pré-Obra', task: 'Liberação de acesso / condomínio', done: true, checker: 'Engenharia', checkedAt: '2026-10-06' },
+  { id: 'ck-3', group: 'Estrutura', task: 'Escavação e nivelamento do fundo', done: true, checker: 'Mestre', checkedAt: '2026-10-12' },
+  { id: 'ck-4', group: 'Estrutura', task: 'Ferragem, radier e impermeabilização', done: false, checker: '', checkedAt: '' },
+  { id: 'ck-5', group: 'Instalações', task: 'Teste de estanqueidade hidráulica', done: false, checker: '', checkedAt: '' },
+  { id: 'ck-6', group: 'Entrega', task: 'Start-up da casa de máquinas e entrega técnica', done: false, checker: '', checkedAt: '' }
+];
 
 const INITIAL_PROJECTS = [
   {
-    id: 'obra_alphaville_01',
-    clientName: 'Residência Família Mendes',
-    nickname: 'Piscina Borda Infinita Alphaville 10',
-    address: 'Alameda das Palmeiras, 412',
-    neighborhood: 'Alphaville Residencial 10 - Santana de Parnaíba/SP',
-    channel: 'Arquiteto (B2B)',
-    partnerName: 'Studio Vértice Arquitetura',
-    startDate: '2026-10-15',
-    expectedEndDate: '2027-01-30',
-    contracts: [
-      {
-        id: 'doc_c1',
-        name: 'Contrato_Lazertec_Mendes_Assinado.pdf',
-        date: '2026-10-10',
-        type: 'application/pdf',
-        size: '1.4 MB',
-        dataUrl: '',
-      },
-    ],
-    blueprints: [
-      {
-        id: 'doc_p1',
-        name: 'Projeto_Estrutural_Hidraulico_Rev03.pdf',
-        date: '2026-10-12',
-        type: 'application/pdf',
-        size: '4.8 MB',
-        dataUrl: '',
-      },
-    ],
-    negotiatedContractors: {
-      Civil: 48000,
-      Revestimento: 24500,
-      Montagem: 12000,
+    id: 'obra-alphaville-01',
+    nickname: 'Residência Alphaville 12',
+    client: 'Carlos Eduardo Mendes',
+    phone: '(11) 98765-4321',
+    address: 'Al. das Acácias, 245',
+    neighborhood: 'Alphaville',
+    channel: 'Arquiteto / Parceiro',
+    poolSpecs: '8,0m x 4,0m • Alvenaria + Vinil + Prainha + Aquecimento',
+    notes: 'Obra em condomínio com horário restrito das 08h às 17h.',
+    status: 'Estrutura / Alvenaria',
+    weather: 'sol',
+    startDate: '2026-10-05',
+    plannedDays: 60,
+    expectedEndDate: '2026-12-04',
+    saleValue: 145000,
+    taxRate: 8,
+    attachments: {
+      contrato: 'Contrato_Alphaville12_Assinado.pdf',
+      orcamento: 'Orcamento_Final_Rev3.pdf',
+      projetos: 'Projeto_Executivo_Hidraulico.pdf'
     },
-    grossWorkValue: 265000,
-    grossSaleValue: 340000,
-    taxRate: 11.5,
+    saleAdditives: [
+      { id: 'sa-1', date: '2026-10-20', type: 'aditivo', amount: 12500, reference: 'Inclusão de cascata inox e iluminação LED RGB' }
+    ],
     receipts: [
-      {
-        id: 'rec_1',
-        date: '2026-10-15',
-        amount: 102000,
-        description: 'Sinal 30% assinatura de contrato',
-      },
-      {
-        id: 'rec_2',
-        date: '2026-11-18',
-        amount: 85000,
-        description: 'Medição 25% conclusão concretagem',
-      },
+      { id: 'rc-1', date: '2026-10-05', description: 'Entrada (40%)', amount: 58000, method: 'PIX' },
+      { id: 'rc-2', date: '2026-11-05', description: 'Parcela Estrutura', amount: 42000, method: 'TED' }
     ],
-    statusLogs: [
-      {
-        id: 'st_1',
-        date: '2026-10-16',
-        stage: 'Escavação/Demolição',
-        note: 'Escavação mecanizada concluída sem rocha.',
-      },
-      {
-        id: 'st_2',
-        date: '2026-11-05',
-        stage: 'Estrutura',
-        note: 'Armação dupla CA-50 e concretagem FCK 35 MPa.',
-      },
-      {
-        id: 'st_3',
-        date: '2026-11-28',
-        stage: 'Impermeabilização',
-        note: 'Aplicação de dupla manta asfáltica 4mm + 3mm.',
-      },
+    laborBudgets: {
+      'Civil / Alvenaria': 28000,
+      'Hidráulica': 6500,
+      'Elétrica': 4000,
+      'Revestimento / Vinil': 7500,
+      'Acabamento / Pedras': 8000,
+      'Outros': 2000
+    },
+    laborAdditives: [
+      { id: 'la-1', date: '2026-10-22', contractor: 'Civil / Alvenaria', type: 'aditivo', amount: 3000, reference: 'Base extra para casa de máquinas enterrada' }
     ],
-    weatherLogs: [
-      {
-        id: 'w_1',
-        date: '2026-12-08',
-        condition: 'Sol',
-        note: 'Dia produtivo para proteção mecânica.',
-      },
-      {
-        id: 'w_2',
-        date: '2026-12-09',
-        condition: 'Chuva',
-        note: 'Chuva forte à tarde; atividade externa suspensa.',
-      },
-    ],
-    visitPhotos: [],
-    materials: [
-      {
-        id: 'mat_1',
-        date: '2026-10-28',
-        supplier: 'Gerdau / Distribuidora Aço SP',
-        item: 'Aço CA-50 10mm e 8mm (barras 12m)',
-        quantity: 180,
-        unit: 'barra',
-        unitPrice: 64.5,
-        status: 'Pago Recebido',
-        user: 'Comprador',
-        deliveryDate: '2026-10-30',
-      },
-      {
-        id: 'mat_2',
-        date: '2026-11-04',
-        supplier: 'Votorantim Concreteira',
-        item: 'Concreto Usinado FCK 35 MPa c/ Impermeabilizante',
-        quantity: 32,
-        unit: 'm³',
-        unitPrice: 590,
-        status: 'Pago Recebido',
-        user: 'Engenheiro de Obra',
-        deliveryDate: '2026-11-05',
-      },
-      {
-        id: 'mat_3',
-        date: '2026-11-25',
-        supplier: 'Viapol / Casa do Impermeabilizante',
-        item: 'Manta Asfáltica Poliéster 4mm (rolo 10m²)',
-        quantity: 14,
-        unit: 'rolo',
-        unitPrice: 345,
-        status: 'Pagar',
-        user: 'Comprador',
-        deliveryDate: '2026-11-27',
-      },
-    ],
-    purchaseRequests: [],
     laborPayments: [
-      {
-        id: 'lab_1',
-        date: '2026-10-30',
-        contractor: 'Civil',
-        amount: 18000,
-        note: '1ª parcela escavação + armação',
-      },
-      {
-        id: 'lab_2',
-        date: '2026-11-15',
-        contractor: 'Civil',
-        amount: 20000,
-        note: '2ª parcela concretagem e formas',
-      },
-      {
-        id: 'lab_3',
-        date: '2026-12-02',
-        contractor: 'Revestimento',
-        amount: 6500,
-        note: 'Adiantamento impermeabilização',
-      },
+      { id: 'lp-1', date: '2026-10-18', contractor: 'Civil / Alvenaria', description: 'Medição 1 - Escavação e radier', amount: 12000 },
+      { id: 'lp-2', date: '2026-11-10', contractor: 'Civil / Alvenaria', description: 'Medição 2 - Alvenaria estrutural', amount: 9000 },
+      { id: 'lp-3', date: '2026-11-15', contractor: 'Hidráulica', description: 'Passagem de tubulação primária', amount: 3500 }
+    ],
+    materials: [
+      { id: 'mt-1', date: '2026-10-10', name: 'Blocos estruturais e cimento', supplier: 'Depósito Central', quantity: 1, unitPrice: 14500, status: 'Entregue' },
+      { id: 'mt-2', date: '2026-11-08', name: 'Tubos e conexões PVC 50mm', supplier: 'HidraSul', quantity: 1, unitPrice: 4200, status: 'Comprado Não Entregue' },
+      { id: 'mt-3', date: '2026-11-20', name: 'Pedra Hijau / Borda atérmica', supplier: 'Pedras Prime', quantity: 42, unitPrice: 280, status: 'A Comprar' }
     ],
     equipments: [
-      {
-        id: 'eq_1',
-        supplier: 'Sodramar',
-        category: 'Filtragem & Bombas',
-        item: 'Filtro FM-60 + Motobomba BMC-150 1.5CV',
-        quantity: 1,
-        unitPrice: 4850,
-        status: 'Entregue',
-      },
-      {
-        id: 'eq_2',
-        supplier: 'Nautilus',
-        category: 'Aquecimento / Trocador',
-        item: 'Trocador de Calor TermaMax Inverter 85.000 BTU',
-        quantity: 1,
-        unitPrice: 14900,
-        status: 'Comprado Não Entregue',
-      },
-      {
-        id: 'eq_3',
-        supplier: 'Fluidra / AstralPool',
-        category: 'Iluminação LED & Automação',
-        item: 'Refletor LED RGB Inox 316 + Central Wi-Fi',
-        quantity: 6,
-        unitPrice: 680,
-        status: 'A Comprar',
-      },
+      { id: 'eq-1', date: '2026-10-25', name: 'Filtro + Motobomba 1CV', supplier: 'Sodramar', quantity: 1, unitPrice: 5400, status: 'Entregue' },
+      { id: 'eq-2', date: '2026-11-18', name: 'Trocador de Calor Inverter', supplier: 'Nautilus', quantity: 1, unitPrice: 11800, status: 'A Comprar' }
     ],
-    checklists: JSON.parse(JSON.stringify(DEFAULT_CHECKLISTS)),
+    checklists: createDefaultChecklists(),
+    accountingNotes: [
+      { id: 'nf-1', date: '2026-10-06', number: 'NFS-1042', type: 'Serviço', amount: 58000, taxAmount: 4640, attachment: 'NFS_1042.pdf', notes: 'Faturamento entrada' },
+      { id: 'nf-2', date: '2026-11-06', number: 'NFE-0388', type: 'Produto', amount: 19900, taxAmount: 1592, attachment: 'NFE_0388.pdf', notes: 'Equipamentos e insumos' }
+    ]
   },
   {
-    id: 'obra_jardins_02',
-    clientName: 'Construtora Horizonte Ltda',
-    nickname: 'Raia 18m + Spa Residencial Jardins',
-    address: 'Rua Canadá, 920',
-    neighborhood: 'Jardim América - São Paulo/SP',
-    channel: 'Construtora (B2B)',
-    partnerName: 'Construtora Horizonte',
-    startDate: '2026-11-20',
-    expectedEndDate: '2027-03-15',
-    contracts: [],
-    blueprints: [],
-    negotiatedContractors: {
-      Civil: 62000,
-      Revestimento: 32000,
-      Montagem: 15500,
+    id: 'obra-granjaviana-02',
+    nickname: 'Chácara Granja Viana',
+    client: 'Fernanda & Roberto Silva',
+    phone: '(11) 99123-8877',
+    address: 'Rua das Figueiras, 88',
+    neighborhood: 'Granja Viana',
+    channel: 'Instagram / Tráfego',
+    poolSpecs: '6,0m x 3,5m • Pastilha + Spa Integrado',
+    notes: 'Cliente acompanha obra aos sábados.',
+    status: 'Hidráulica & Elétrica',
+    weather: 'nublado',
+    startDate: '2026-11-01',
+    plannedDays: 55,
+    expectedEndDate: '2026-12-26',
+    saleValue: 112000,
+    taxRate: 8,
+    attachments: {
+      contrato: 'Contrato_GranjaViana.pdf',
+      orcamento: 'Orcamento_Granja.pdf',
+      projetos: ''
     },
-    grossWorkValue: 350000,
-    grossSaleValue: 445000,
-    taxRate: 12.0,
+    saleAdditives: [],
     receipts: [
-      {
-        id: 'rec_21',
-        date: '2026-11-20',
-        amount: 133500,
-        description: 'Sinal 30% mobilização',
-      },
+      { id: 'rc-21', date: '2026-11-02', description: 'Sinal + Início', amount: 50000, method: 'PIX' }
     ],
-    statusLogs: [
-      {
-        id: 'st_21',
-        date: '2026-11-22',
-        stage: 'Escavação/Demolição',
-        note: 'Início escavação com contenção em cortina.',
-      },
-    ],
-    weatherLogs: [
-      {
-        id: 'w_21',
-        date: '2026-12-09',
-        condition: 'Nublado',
-        note: 'Tempo firme, escavação em andamento.',
-      },
-    ],
-    visitPhotos: [],
-    materials: [
-      {
-        id: 'mat_21',
-        date: '2026-11-29',
-        supplier: 'Tigre / Distribuidora Hidráulica SP',
-        item: 'Tubulação PVC Soldável 50mm e Conexões',
-        quantity: 1,
-        unit: 'lote',
-        unitPrice: 4320,
-        status: 'Solicitado',
-        user: 'Engenheiro de Obra',
-        deliveryDate: '2026-12-12',
-      },
-    ],
-    purchaseRequests: [],
+    laborBudgets: {
+      'Civil / Alvenaria': 22000,
+      'Hidráulica': 5500,
+      'Elétrica': 3500,
+      'Revestimento / Vinil': 9000,
+      'Acabamento / Pedras': 6000,
+      'Outros': 1500
+    },
+    laborAdditives: [],
     laborPayments: [
-      {
-        id: 'lab_21',
-        date: '2026-12-01',
-        contractor: 'Civil',
-        amount: 15000,
-        note: 'Mobilização e gabarito',
-      },
+      { id: 'lp-21', date: '2026-11-16', contractor: 'Civil / Alvenaria', description: 'Medição 1 - Estrutura', amount: 11000 }
+    ],
+    materials: [
+      { id: 'mt-21', date: '2026-11-05', name: 'Aço CA-50, areia e brita', supplier: 'Construmax', quantity: 1, unitPrice: 12800, status: 'Entregue' },
+      { id: 'mt-22', date: '2026-11-22', name: 'Pastilha porcelana azul 5x5', supplier: 'Atlas', quantity: 55, unitPrice: 145, status: 'A Comprar' }
     ],
     equipments: [
-      {
-        id: 'eq_21',
-        supplier: 'Jacuzzi',
-        category: 'Spa / Hidromassagem',
-        item: 'Motobomba Hidro 3CV + Blower 1.5CV + 8 Jatos Inox',
-        quantity: 1,
-        unitPrice: 11200,
-        status: 'A Comprar',
-      },
+      { id: 'eq-21', date: '2026-11-12', name: 'Kit Hidro + Blower Spa', supplier: 'Sodramar', quantity: 1, unitPrice: 4800, status: 'Comprado Não Entregue' }
     ],
-    checklists: JSON.parse(JSON.stringify(DEFAULT_CHECKLISTS)),
-  },
+    checklists: createDefaultChecklists(),
+    accountingNotes: [
+      { id: 'nf-21', date: '2026-11-03', number: 'NFS-1051', type: 'Serviço', amount: 50000, taxAmount: 4000, attachment: 'NFS_1051.pdf', notes: 'Sinal contrato' }
+    ]
+  }
 ];
 
-// ============================================================================
-// INTEGRAÇÃO SUPABASE (POSTGREST VIA FETCH NATIVO - ZERO DEPENDÊNCIAS EXTRAS)
-// ============================================================================
-
-const cleanSupabaseUrl = (url) => (url || '').trim().replace(/\/+$/, '');
-
-const buildSupabaseHeaders = (anonKey, extra = {}) => ({
-  apikey: anonKey.trim(),
-  Authorization: `Bearer ${anonKey.trim()}`,
-  'Content-Type': 'application/json',
-  ...extra,
-});
-
-const projectToSupabaseRow = (p, updatedBy) => {
-  const sortedStatus = [...(p.statusLogs || [])].sort((a, b) =>
-    b.date > a.date ? 1 : -1
-  );
+const createBlankProject = (nickname, client) => {
+  const start = todayISO();
+  const endObj = new Date(Date.now() + 60 * 86400000);
+  const end = `${endObj.getFullYear()}-${String(endObj.getMonth() + 1).padStart(2, '0')}-${String(endObj.getDate()).padStart(2, '0')}`;
   return {
-    id: p.id,
-    apelido: p.nickname || '',
-    cliente: p.clientName || '',
-    endereco: p.address || '',
-    bairro: p.neighborhood || '',
-    status_atual: sortedStatus[0]?.stage || 'Escavação/Demolição',
-    valor_venda_bruto: Number(p.grossSaleValue) || 0,
-    dados: p,
-    updated_at: new Date().toISOString(),
-    updated_by: updatedBy || 'Sistema',
+    id: `obra-${Date.now()}`,
+    nickname: nickname.trim() || 'Nova Obra',
+    client: client.trim() || 'Cliente a definir',
+    phone: '',
+    address: '',
+    neighborhood: '',
+    channel: CHANNELS[0],
+    poolSpecs: '',
+    notes: '',
+    status: STAGES[0],
+    weather: 'sol',
+    startDate: start,
+    plannedDays: 60,
+    expectedEndDate: end,
+    saleValue: 0,
+    taxRate: 8,
+    attachments: { contrato: '', orcamento: '', projetos: '' },
+    saleAdditives: [],
+    receipts: [],
+    laborBudgets: CONTRACTORS.reduce((acc, c) => ({ ...acc, [c]: 0 }), {}),
+    laborAdditives: [],
+    laborPayments: [],
+    materials: [],
+    equipments: [],
+    checklists: createDefaultChecklists().map((c, idx) => ({
+      ...c,
+      id: `ck-${Date.now()}-${idx}`,
+      done: false,
+      checker: '',
+      checkedAt: ''
+    })),
+    accountingNotes: []
   };
 };
 
-async function supabaseFetchProjects(url, anonKey) {
-  const base = cleanSupabaseUrl(url);
-  const res = await fetch(
-    `${base}/rest/v1/${SUPABASE_TABLE}?select=*&order=updated_at.desc`,
-    {
-      method: 'GET',
-      headers: buildSupabaseHeaders(anonKey),
-    }
-  );
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(
-      `Erro ${res.status}: ${
-        errText || 'Falha ao consultar tabela lazertec_obras'
-      }`
-    );
-  }
-  const rows = await res.json();
-  return (rows || []).map((r) => r.dados).filter(Boolean);
-}
-
-async function supabaseUpsertProjects(url, anonKey, projectList, updatedBy) {
-  const base = cleanSupabaseUrl(url);
-  const payload = projectList.map((p) => projectToSupabaseRow(p, updatedBy));
-  const res = await fetch(`${base}/rest/v1/${SUPABASE_TABLE}`, {
-    method: 'POST',
-    headers: buildSupabaseHeaders(anonKey, {
-      Prefer: 'resolution=merge-duplicates,return=minimal',
-    }),
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(
-      `Erro ${res.status}: ${errText || 'Falha ao salvar no Supabase'}`
-    );
-  }
-}
-
-async function supabaseDeleteProject(url, anonKey, projectId) {
-  const base = cleanSupabaseUrl(url);
-  const res = await fetch(
-    `${base}/rest/v1/${SUPABASE_TABLE}?id=eq.${encodeURIComponent(projectId)}`,
-    {
-      method: 'DELETE',
-      headers: buildSupabaseHeaders(anonKey),
-    }
-  );
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(
-      `Erro ${res.status}: ${errText || 'Falha ao excluir no Supabase'}`
-    );
-  }
-}
-
 // ============================================================================
-// INTEGRAÇÃO GEMINI API (ÁUDIO PARA LISTA DE COMPRAS & FOTO DE NOTA FISCAL)
+// COMPONENTES VISUAIS COMPACTOS (SVG RINGS E GRÁFICOS DA VISÃO GERAL)
 // ============================================================================
+function MiniRingChart({ value, label, color = '#0ea5e9', subtext }) {
+  const pct = Math.max(0, Math.min(100, Number(value) || 0));
+  const r = 18;
+  const circ = 2 * Math.PI * r;
+  const offset = circ - (pct / 100) * circ;
 
-async function callGeminiMultimodal({ apiKey, prompt, mimeType, base64Data }) {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
-    apiKey.trim()
-  )}`;
-  const parts = [{ text: prompt }];
-  if (mimeType && base64Data) {
-    parts.push({
-      inline_data: {
-        mime_type: mimeType,
-        data: base64Data,
-      },
+  return (
+    <div className="flex flex-col items-center">
+      <div className="relative w-12 h-12 flex items-center justify-center">
+        <svg className="w-12 h-12 -rotate-90" viewBox="0 0 44 44">
+          <circle cx="22" cy="22" r={r} fill="none" stroke="#e2e8f0" strokeWidth="4.5" />
+          <circle
+            cx="22"
+            cy="22"
+            r={r}
+            fill="none"
+            stroke={color}
+            strokeWidth="4.5"
+            strokeDasharray={circ}
+            strokeDashoffset={offset}
+            strokeLinecap="round"
+          />
+        </svg>
+        <span className="absolute text-[10px] font-black text-slate-800">{pct}%</span>
+      </div>
+      <span className="text-[9px] font-bold text-slate-600 leading-tight mt-0.5">{label}</span>
+      {subtext && <span className="text-[8px] text-slate-400 leading-tight">{subtext}</span>}
+    </div>
+  );
+}
+
+function PortfolioChartsStrip({ projects }) {
+  const [revenueSource, setRevenueSource] = useState('receipts'); // 'receipts' | 'notes'
+
+  const monthNames = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  const formatCompactK = (v) => {
+    const n = Number(v) || 0;
+    if (n >= 1000) return `${(n / 1000).toFixed(n >= 100000 ? 0 : 1).replace('.', ',')}k`;
+    return `${Math.round(n)}`;
+  };
+
+  const monthlyData = useMemo(() => {
+    const buckets = {};
+    const ensureBucket = (dateStr) => {
+      if (!dateStr || typeof dateStr !== 'string' || dateStr.length < 7) return null;
+      const key = dateStr.slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(key)) return null;
+      if (!buckets[key]) {
+        const [y, m] = key.split('-');
+        const mIdx = Math.max(0, Math.min(11, Number(m) - 1));
+        buckets[key] = {
+          key,
+          label: `${monthNames[mIdx]}/${y.slice(2)}`,
+          faturamento: 0,
+          despesas: 0
+        };
+      }
+      return buckets[key];
+    };
+
+    projects.forEach((p) => {
+      const revList = revenueSource === 'notes' ? p.accountingNotes || [] : p.receipts || [];
+      revList.forEach((r) => {
+        const b = ensureBucket(r.date || p.startDate);
+        if (b) b.faturamento += Number(r.amount) || 0;
+      });
+
+      (p.laborPayments || []).forEach((l) => {
+        const b = ensureBucket(l.date || p.startDate);
+        if (b) b.despesas += Number(l.amount) || 0;
+      });
+
+      (p.materials || []).forEach((m) => {
+        const b = ensureBucket(m.date || p.startDate);
+        if (b) b.despesas += (Number(m.quantity) || 0) * (Number(m.unitPrice) || 0);
+      });
+
+      (p.equipments || []).forEach((e) => {
+        const b = ensureBucket(e.date || p.startDate);
+        if (b) b.despesas += (Number(e.quantity) || 0) * (Number(e.unitPrice) || 0);
+      });
     });
-  }
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-      },
-    }),
+    return Object.values(buckets).sort((a, b) => a.key.localeCompare(b.key)).slice(-8);
+  }, [projects, revenueSource]);
+
+  const maxMonthlyVal = Math.max(1, ...monthlyData.map((d) => Math.max(d.faturamento, d.despesas)));
+
+  const chartRows = projects.map((p) => {
+    const m = calcProjectMetrics(p);
+    return {
+      id: p.id,
+      name: p.nickname,
+      sale: m.totalSale,
+      received: m.received,
+      costs: m.totalCost
+    };
   });
 
-  if (!res.ok) {
-    const errTxt = await res.text();
-    throw new Error(`Gemini API erro ${res.status}: ${errTxt}`);
-  }
+  const maxVal = Math.max(1, ...chartRows.map((r) => Math.max(r.sale, r.received, r.costs)));
 
-  const data = await res.json();
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-  return JSON.parse(rawText);
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+      {/* GRÁFICO DE BARRAS MENSAL: FATURAMENTO × DESPESAS */}
+      <div className="bg-white rounded-lg border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2">
+          <div className="flex items-center gap-2">
+            <h3 className="text-[11px] font-black text-slate-900">
+              Faturamento × Despesas (Mensal)
+            </h3>
+            <div className="inline-flex rounded border border-slate-200 overflow-hidden text-[9px] font-bold">
+              <button
+                type="button"
+                onClick={() => setRevenueSource('receipts')}
+                className={`px-1.5 py-0.5 ${
+                  revenueSource === 'receipts'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                Recebimentos
+              </button>
+              <button
+                type="button"
+                onClick={() => setRevenueSource('notes')}
+                className={`px-1.5 py-0.5 ${
+                  revenueSource === 'notes'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                NFs
+              </button>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5 text-[9px] font-bold text-slate-600">
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-sm bg-emerald-500 inline-block" /> Faturamento
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-sm bg-rose-500 inline-block" /> Despesas
+            </span>
+          </div>
+        </div>
+
+        {monthlyData.length === 0 ? (
+          <p className="text-[10px] text-slate-400 py-8 text-center">
+            Sem lançamentos mensais com data cadastrada.
+          </p>
+        ) : (
+          <div className="h-40 flex items-end justify-around gap-2 pt-4 pb-1 px-1 border-b border-slate-100">
+            {monthlyData.map((d) => {
+              const revH = Math.max(d.faturamento > 0 ? 6 : 0, Math.round((d.faturamento / maxMonthlyVal) * 100));
+              const expH = Math.max(d.despesas > 0 ? 6 : 0, Math.round((d.despesas / maxMonthlyVal) * 100));
+              return (
+                <div
+                  key={d.key}
+                  className="flex-1 max-w-[68px] h-full flex flex-col items-center justify-end gap-1"
+                  title={`${d.label} • Faturamento: ${formatBRL(d.faturamento)} | Despesas: ${formatBRL(d.despesas)}`}
+                >
+                  <div className="w-full flex-1 flex items-end justify-center gap-1">
+                    <div className="flex-1 h-full flex flex-col items-center justify-end">
+                      {d.faturamento > 0 && (
+                        <span className="text-[8px] font-bold text-emerald-700 leading-none mb-0.5">
+                          {formatCompactK(d.faturamento)}
+                        </span>
+                      )}
+                      <div
+                        className="w-full max-w-[20px] bg-emerald-500 rounded-t transition-all"
+                        style={{ height: `${revH}%` }}
+                      />
+                    </div>
+                    <div className="flex-1 h-full flex flex-col items-center justify-end">
+                      {d.despesas > 0 && (
+                        <span className="text-[8px] font-bold text-rose-600 leading-none mb-0.5">
+                          {formatCompactK(d.despesas)}
+                        </span>
+                      )}
+                      <div
+                        className="w-full max-w-[20px] bg-rose-500 rounded-t transition-all"
+                        style={{ height: `${expH}%` }}
+                      />
+                    </div>
+                  </div>
+                  <span className="text-[9px] font-extrabold text-slate-600 leading-none">
+                    {d.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* COMPARATIVO FINANCEIRO POR OBRA */}
+      <div className="bg-white rounded-lg border border-slate-200 p-2.5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h3 className="text-[11px] font-black text-slate-900">
+            Comparativo Financeiro por Obra
+          </h3>
+          <div className="flex items-center gap-2.5 text-[9px] font-bold text-slate-600">
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-sm bg-slate-800 inline-block" /> Venda
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-sm bg-emerald-500 inline-block" /> Recebido
+            </span>
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-sm bg-amber-500 inline-block" /> Custos
+            </span>
+          </div>
+        </div>
+
+        {chartRows.length === 0 ? (
+          <p className="text-[10px] text-slate-400">Nenhuma obra cadastrada.</p>
+        ) : (
+          <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+            {chartRows.map((row) => (
+              <div key={row.id} className="space-y-0.5">
+                <div className="flex items-center justify-between text-[10px] font-bold">
+                  <span className="text-slate-800 truncate max-w-[45%]">{row.name}</span>
+                  <span className="text-[9px] text-slate-500 shrink-0">
+                    Venda {formatBRL(row.sale)} • Rec {formatBRL(row.received)} • Custo {formatBRL(row.costs)}
+                  </span>
+                </div>
+                <div className="space-y-0.5">
+                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-slate-800 rounded-full"
+                      style={{ width: `${Math.min(100, (row.sale / maxVal) * 100)}%` }}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-1">
+                    <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-500 rounded-full"
+                        style={{ width: `${Math.min(100, (row.received / maxVal) * 100)}%` }}
+                      />
+                    </div>
+                    <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-amber-500 rounded-full"
+                        style={{ width: `${Math.min(100, (row.costs / maxVal) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 // ============================================================================
-// COMPONENTE PRINCIPAL (APP)
+// ABAS INTERNAS DA OBRA
 // ============================================================================
+function TabOnePage({ project, updateProject, onNavigate }) {
+  const m = calcProjectMetrics(project);
+  const doneChecks = (project.checklists || []).filter((c) => c.done).length;
+  const totalChecks = (project.checklists || []).length;
+  const checkPct = totalChecks > 0 ? Math.round((doneChecks / totalChecks) * 100) : 0;
 
+  return (
+    <div className="space-y-2.5">
+      {/* 6 KPIs COMPACTOS NO TOPO */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        <div className="bg-white border border-slate-200 rounded-lg p-2">
+          <p className="text-[9px] font-bold uppercase text-slate-500">Venda Bruta</p>
+          <p className="text-sm font-black text-slate-900">{formatBRL(m.totalSale)}</p>
+          <p className="text-[9px] text-slate-400">Líq: {formatBRL(m.netSale)}</p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg p-2">
+          <p className="text-[9px] font-bold uppercase text-emerald-700">Recebido</p>
+          <p className="text-sm font-black text-emerald-700">{formatBRL(m.received)}</p>
+          <p className="text-[9px] text-emerald-600">{m.receivedPct}% da venda</p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg p-2">
+          <p className="text-[9px] font-bold uppercase text-sky-700">Saldo a Receber</p>
+          <p className="text-sm font-black text-sky-700">{formatBRL(m.balanceToReceive)}</p>
+          <p className="text-[9px] text-slate-400">{100 - m.receivedPct}% restante</p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg p-2">
+          <p className="text-[9px] font-bold uppercase text-amber-700">Total Custos</p>
+          <p className="text-sm font-black text-slate-900">{formatBRL(m.totalCost)}</p>
+          <p className="text-[9px] text-amber-700">{m.costPct}% venda • Civil {m.civilCostPct}%</p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg p-2">
+          <p className="text-[9px] font-bold uppercase text-slate-500">Margem Est.</p>
+          <p className={`text-sm font-black ${m.profit >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+            {formatBRL(m.profit)}
+          </p>
+          <p className="text-[9px] text-slate-400">{m.marginPct}% s/ venda</p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg p-2">
+          <p className="text-[9px] font-bold uppercase text-slate-500">Prazo</p>
+          <p className={`text-sm font-black ${m.schedule.isOverdue ? 'text-rose-600' : 'text-slate-900'}`}>
+            {m.schedule.pct}%
+          </p>
+          <p className="text-[9px] text-slate-400">
+            {m.schedule.isOverdue ? `Atraso ${m.schedule.overdueDays}d` : `${m.schedule.elapsedDays}/${m.schedule.totalDays}d`}
+          </p>
+        </div>
+      </div>
+
+      {/* 3 COLUNAS ONE-PAGE */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
+        {/* COLUNA 1: STATUS, CLIMA, CHECKLIST E PREVISÕES */}
+        <div className="space-y-2.5">
+          <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <h4 className="text-[11px] font-black text-slate-900">Andamento & Clima</h4>
+              <button
+                type="button"
+                onClick={() => onNavigate('cadastro')}
+                className="text-[10px] font-bold text-sky-600 hover:underline"
+              >
+                Dados Cadastrais →
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <div>
+                <label className="text-[9px] font-bold text-slate-500">Etapa Atual</label>
+                <select
+                  value={project.status}
+                  onChange={(e) => updateProject({ status: e.target.value })}
+                  className="w-full text-[11px] font-semibold border border-slate-200 rounded px-2 py-1 bg-slate-50"
+                >
+                  {STAGES.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-[9px] font-bold text-slate-500">Clima na Obra</label>
+                <select
+                  value={project.weather || 'sol'}
+                  onChange={(e) => updateProject({ weather: e.target.value })}
+                  className="w-full text-[11px] font-semibold border border-slate-200 rounded px-2 py-1 bg-slate-50"
+                >
+                  {WEATHER_OPTIONS.map((w) => (
+                    <option key={w.id} value={w.id}>{w.label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="text-[10px] text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5 pt-1 border-t border-slate-100">
+              <span><strong>Início:</strong> {formatDateBR(project.startDate)}</span>
+              <span><strong>Prev. Entrega:</strong> {formatDateBR(project.expectedEndDate)}</span>
+            </div>
+          </div>
+
+          {/* PREVISÃO DE GASTOS */}
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 space-y-1.5">
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <p className="text-[8px] font-extrabold uppercase text-amber-800">
+                  Prev. Gastos Material
+                </p>
+                <p className="text-xs font-black text-slate-900">
+                  {formatBRL(m.previsaoGastosMaterial)}
+                </p>
+              </div>
+              <div className="border-l border-amber-200 pl-2">
+                <p className="text-[8px] font-extrabold uppercase text-amber-800">
+                  Prev. Gastos MDO
+                </p>
+                <p className="text-xs font-black text-slate-900">
+                  {formatBRL(m.previsaoGastosMdo)}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-between border-t border-amber-200 pt-1">
+              <span className="text-[9px] font-extrabold uppercase text-amber-900">
+                Prev. Gastos Totais (Mat + MDO)
+              </span>
+              <span className="text-xs font-black text-amber-950">
+                {formatBRL(m.previsaoGastosTotal)}
+              </span>
+            </div>
+          </div>
+
+          {/* CHECKLIST RESUMO */}
+          <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <h4 className="text-[11px] font-black text-slate-900">
+                Checklist ({doneChecks}/{totalChecks})
+              </h4>
+              <button
+                type="button"
+                onClick={() => onNavigate('checklists')}
+                className="text-[10px] font-bold text-sky-600 hover:underline"
+              >
+                Abrir →
+              </button>
+            </div>
+            <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${checkPct}%` }} />
+            </div>
+            <div className="space-y-1 max-h-28 overflow-y-auto">
+              {(project.checklists || []).slice(0, 5).map((ck) => (
+                <div key={ck.id} className="flex items-center justify-between text-[10px] gap-1">
+                  <span className={`truncate ${ck.done ? 'line-through text-slate-400' : 'text-slate-700'}`}>
+                    {ck.done ? '✓' : '○'} {ck.task}
+                  </span>
+                  {ck.checker && <span className="text-[9px] text-slate-400 shrink-0">{ck.checker}</span>}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* COLUNA 2: MÃO DE OBRA POR EMPREITEIRO */}
+        <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-2">
+          <div className="flex items-center justify-between">
+            <h4 className="text-[11px] font-black text-slate-900">Mão de Obra por Empreiteiro</h4>
+            <button
+              type="button"
+              onClick={() => onNavigate('mao_de_obra')}
+              className="text-[10px] font-bold text-sky-600 hover:underline"
+            >
+              Lançar →
+            </button>
+          </div>
+          <div className="space-y-2">
+            {CONTRACTORS.map((c) => {
+              const b = calcContractorBudget(project, c);
+              if (b.total === 0 && b.paid === 0) return null;
+              return (
+                <div key={c} className="space-y-0.5">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="font-bold text-slate-800">{c}</span>
+                    <span className="text-slate-600">
+                      Pago {formatBRL(b.paid)} / <strong>{formatBRL(b.total)}</strong>
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-sky-600 rounded-full" style={{ width: `${b.pct}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* COLUNA 3: MATERIAIS, EQUIPAMENTOS E RECEBIMENTOS */}
+        <div className="space-y-2.5">
+          <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <h4 className="text-[11px] font-black text-slate-900">Materiais & Equipamentos</h4>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('materiais')}
+                  className="text-[10px] font-bold text-sky-600 hover:underline"
+                >
+                  Mat →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('equipamentos')}
+                  className="text-[10px] font-bold text-sky-600 hover:underline"
+                >
+                  Equip →
+                </button>
+              </div>
+            </div>
+            <div className="space-y-1 max-h-36 overflow-y-auto">
+              {[...(project.materials || []), ...(project.equipments || [])].slice(0, 6).map((item) => (
+                <div key={item.id} className="flex items-center justify-between text-[10px] gap-1 border-b border-slate-50 pb-1">
+                  <span className="truncate text-slate-700 font-medium">{item.name}</span>
+                  <span className={`px-1.5 py-0.5 rounded border text-[8px] font-bold shrink-0 ${getStatusBadgeClass(item.status)}`}>
+                    {item.status}
+                  </span>
+                </div>
+              ))}
+              {(project.materials || []).length === 0 && (project.equipments || []).length === 0 && (
+                <p className="text-[10px] text-slate-400">Nenhum item cadastrado.</p>
+              )}
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <h4 className="text-[11px] font-black text-slate-900">Últimos Recebimentos</h4>
+              <button
+                type="button"
+                onClick={() => onNavigate('venda')}
+                className="text-[10px] font-bold text-sky-600 hover:underline"
+              >
+                Vendas →
+              </button>
+            </div>
+            <div className="space-y-1 max-h-28 overflow-y-auto">
+              {(project.receipts || []).slice(0, 4).map((r) => (
+                <div key={r.id} className="flex items-center justify-between text-[10px]">
+                  <span className="text-slate-700 truncate">
+                    {formatDateBR(r.date)} • {r.description}
+                  </span>
+                  <span className="font-bold text-emerald-700 shrink-0">{formatBRL(r.amount)}</span>
+                </div>
+              ))}
+              {(project.receipts || []).length === 0 && (
+                <p className="text-[10px] text-slate-400">Nenhum recebimento lançado.</p>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TabDadosCadastrais({ project, updateProject }) {
+  const schedule = calcScheduleMetrics(project);
+
+  const handleStartOrDaysChange = (newStart, newDays) => {
+    const patch = { startDate: newStart, plannedDays: Number(newDays) || 0 };
+    if (newStart && Number(newDays) > 0) {
+      const s = new Date(`${newStart}T00:00:00`);
+      if (!Number.isNaN(s.getTime())) {
+        const e = new Date(s.getTime() + Number(newDays) * 86400000);
+        patch.expectedEndDate = `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, '0')}-${String(e.getDate()).padStart(2, '0')}`;
+      }
+    }
+    updateProject(patch);
+  };
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+      {/* DADOS ACORDADOS NA VENDA */}
+      <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2.5">
+        <h3 className="text-xs font-black text-slate-900 uppercase tracking-wide border-b border-slate-100 pb-1.5">
+          Dados Acordados na Venda
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label className="text-[10px] font-bold text-slate-600">Apelido da Obra</label>
+            <input
+              type="text"
+              value={project.nickname || ''}
+              onChange={(e) => updateProject({ nickname: e.target.value })}
+              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-slate-600">Nome do Cliente</label>
+            <input
+              type="text"
+              value={project.client || ''}
+              onChange={(e) => updateProject({ client: e.target.value })}
+              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-slate-600">Telefone / WhatsApp</label>
+            <input
+              type="text"
+              value={project.phone || ''}
+              onChange={(e) => updateProject({ phone: e.target.value })}
+              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-slate-600">Canal Comercial</label>
+            <select
+              value={project.channel || CHANNELS[0]}
+              onChange={(e) => updateProject({ channel: e.target.value })}
+              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5 bg-white"
+            >
+              {CHANNELS.map((ch) => (
+                <option key={ch} value={ch}>{ch}</option>
+              ))}
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="text-[10px] font-bold text-slate-600">Endereço da Obra</label>
+            <input
+              type="text"
+              value={project.address || ''}
+              onChange={(e) => updateProject({ address: e.target.value })}
+              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-slate-600">Bairro / Condomínio</label>
+            <input
+              type="text"
+              value={project.neighborhood || ''}
+              onChange={(e) => updateProject({ neighborhood: e.target.value })}
+              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-slate-600">Especificação da Piscina</label>
+            <input
+              type="text"
+              value={project.poolSpecs || ''}
+              onChange={(e) => updateProject({ poolSpecs: e.target.value })}
+              placeholder="Ex: 8x4m, vinil, prainha, aquecimento"
+              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="text-[10px] font-bold text-slate-600">Observações Gerais / Regras</label>
+            <textarea
+              rows={3}
+              value={project.notes || ''}
+              onChange={(e) => updateProject({ notes: e.target.value })}
+              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* PRAZO ACORDADO */}
+      <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-3">
+        <h3 className="text-xs font-black text-slate-900 uppercase tracking-wide border-b border-slate-100 pb-1.5">
+          Prazo Acordado & Cronograma
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div>
+            <label className="text-[10px] font-bold text-slate-600">Data de Início</label>
+            <input
+              type="date"
+              value={project.startDate || ''}
+              onChange={(e) => handleStartOrDaysChange(e.target.value, project.plannedDays)}
+              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-slate-600">Prazo Acordado (dias)</label>
+            <input
+              type="number"
+              min="1"
+              value={project.plannedDays || 60}
+              onChange={(e) => handleStartOrDaysChange(project.startDate, e.target.value)}
+              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-slate-600">Previsão de Entrega</label>
+            <input
+              type="date"
+              value={project.expectedEndDate || ''}
+              onChange={(e) => updateProject({ expectedEndDate: e.target.value })}
+              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+            />
+          </div>
+        </div>
+
+        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2">
+          <div className="flex items-center justify-between text-xs font-bold">
+            <span className="text-slate-700">Evolução do Prazo</span>
+            <span className={schedule.isOverdue ? 'text-rose-600' : 'text-sky-700'}>
+              {schedule.pct}% ({schedule.elapsedDays} de {schedule.totalDays} dias)
+            </span>
+          </div>
+          <div className="h-2.5 bg-slate-200 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full ${schedule.isOverdue ? 'bg-rose-500' : 'bg-sky-600'}`}
+              style={{ width: `${schedule.pct}%` }}
+            />
+          </div>
+          {schedule.isOverdue && (
+            <p className="text-[11px] font-bold text-rose-600 flex items-center gap-1">
+              <AlertTriangle className="w-3.5 h-3.5" /> Obra com {schedule.overdueDays} dias além do prazo previsto.
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TabVenda({ project, updateProject }) {
+  const m = calcProjectMetrics(project);
+
+  // Form Aditivo Venda
+  const [saleAdd, setSaleAdd] = useState({ date: todayISO(), type: 'aditivo', amount: '', reference: '' });
+  // Form Recebimento
+  const [receipt, setReceipt] = useState({ date: todayISO(), description: '', amount: '', method: 'PIX' });
+  // Form Aditivo Empreiteiro
+  const [labAdd, setLabAdd] = useState({
+    date: todayISO(),
+    contractor: CONTRACTORS[0],
+    type: 'aditivo',
+    amount: '',
+    reference: ''
+  });
+
+  const handleAttachment = (field, file) => {
+    if (!file) return;
+    updateProject({
+      attachments: { ...(project.attachments || {}), [field]: file.name }
+    });
+  };
+
+  const addSaleAdditive = (e) => {
+    e.preventDefault();
+    if (!saleAdd.amount || !saleAdd.reference.trim()) return;
+    const next = [
+      ...(project.saleAdditives || []),
+      { id: `sa-${Date.now()}`, ...saleAdd, amount: Number(saleAdd.amount) || 0 }
+    ];
+    updateProject({ saleAdditives: next });
+    setSaleAdd({ date: todayISO(), type: 'aditivo', amount: '', reference: '' });
+  };
+
+  const addReceipt = (e) => {
+    e.preventDefault();
+    if (!receipt.amount || !receipt.description.trim()) return;
+    const next = [
+      ...(project.receipts || []),
+      { id: `rc-${Date.now()}`, ...receipt, amount: Number(receipt.amount) || 0 }
+    ];
+    updateProject({ receipts: next });
+    setReceipt({ date: todayISO(), description: '', amount: '', method: 'PIX' });
+  };
+
+  const addLaborAdditive = (e) => {
+    e.preventDefault();
+    if (!labAdd.amount || !labAdd.reference.trim()) return;
+    const next = [
+      ...(project.laborAdditives || []),
+      { id: `la-${Date.now()}`, ...labAdd, amount: Number(labAdd.amount) || 0 }
+    ];
+    updateProject({ laborAdditives: next });
+    setLabAdd({ date: todayISO(), contractor: labAdd.contractor, type: 'aditivo', amount: '', reference: '' });
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* BLOCO 1: VALORES DA VENDA, IMPOSTOS E ANEXOS */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2.5">
+          <h3 className="text-xs font-black text-slate-900 uppercase border-b border-slate-100 pb-1.5">
+            Valores da Venda & Impostos
+          </h3>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div>
+              <label className="text-[10px] font-bold text-slate-600">Valor Contrato Base (R$)</label>
+              <input
+                type="number"
+                value={project.saleValue || ''}
+                onChange={(e) => updateProject({ saleValue: Number(e.target.value) || 0 })}
+                className="w-full text-xs font-bold border border-slate-200 rounded px-2 py-1.5"
+              />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-slate-600">Imposto Previsto (%)</label>
+              <input
+                type="number"
+                step="0.5"
+                value={project.taxRate ?? 8}
+                onChange={(e) => updateProject({ taxRate: Number(e.target.value) || 0 })}
+                className="w-full text-xs font-bold border border-slate-200 rounded px-2 py-1.5"
+              />
+            </div>
+            <div className="bg-slate-50 rounded p-1.5 border border-slate-200">
+              <p className="text-[9px] font-bold text-slate-500">Venda Total (c/ Aditivos)</p>
+              <p className="text-xs font-black text-slate-900">{formatBRL(m.totalSale)}</p>
+              <p className="text-[9px] text-slate-500">Líq: {formatBRL(m.netSale)}</p>
+            </div>
+          </div>
+
+          {/* ANEXOS: CONTRATO, ORÇAMENTO E PROJETOS */}
+          <div className="pt-2 border-t border-slate-100">
+            <p className="text-[10px] font-extrabold text-slate-700 mb-1.5">Anexos da Venda</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {[
+                { key: 'contrato', label: 'Contrato' },
+                { key: 'orcamento', label: 'Orçamento' },
+                { key: 'projetos', label: 'Projetos' }
+              ].map((doc) => (
+                <label
+                  key={doc.key}
+                  className="flex flex-col justify-between border border-dashed border-slate-300 rounded-md p-2 cursor-pointer hover:bg-slate-50"
+                >
+                  <span className="text-[10px] font-bold text-slate-700 flex items-center gap-1">
+                    <Paperclip className="w-3 h-3 text-sky-600" /> {doc.label}
+                  </span>
+                  <span className="text-[9px] text-slate-500 truncate mt-1">
+                    {project.attachments?.[doc.key] || 'Clique para anexar PDF/img'}
+                  </span>
+                  <input
+                    type="file"
+                    className="hidden"
+                    onChange={(e) => handleAttachment(doc.key, e.target.files?.[0])}
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* ADITIVOS E DEDUÇÕES DA VENDA */}
+        <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+            <h3 className="text-xs font-black text-slate-900 uppercase">
+              Aditivos & Deduções da Venda
+            </h3>
+            <span className={`text-xs font-black ${m.additives >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+              Saldo: {formatBRL(m.additives)}
+            </span>
+          </div>
+          <form onSubmit={addSaleAdditive} className="grid grid-cols-2 sm:grid-cols-12 gap-1.5">
+            <input
+              type="date"
+              value={saleAdd.date}
+              onChange={(e) => setSaleAdd({ ...saleAdd, date: e.target.value })}
+              className="sm:col-span-3 text-[11px] border border-slate-200 rounded px-1.5 py-1"
+            />
+            <select
+              value={saleAdd.type}
+              onChange={(e) => setSaleAdd({ ...saleAdd, type: e.target.value })}
+              className="sm:col-span-2 text-[11px] border border-slate-200 rounded px-1 py-1 bg-white"
+            >
+              <option value="aditivo">+ Aditivo</option>
+              <option value="deducao">- Dedução</option>
+            </select>
+            <input
+              type="number"
+              placeholder="Valor R$"
+              value={saleAdd.amount}
+              onChange={(e) => setSaleAdd({ ...saleAdd, amount: e.target.value })}
+              className="sm:col-span-2 text-[11px] border border-slate-200 rounded px-1.5 py-1"
+            />
+            <input
+              type="text"
+              placeholder="Referência / Motivo"
+              value={saleAdd.reference}
+              onChange={(e) => setSaleAdd({ ...saleAdd, reference: e.target.value })}
+              className="col-span-2 sm:col-span-4 text-[11px] border border-slate-200 rounded px-1.5 py-1"
+            />
+            <button
+              type="submit"
+              className="col-span-2 sm:col-span-1 bg-slate-900 text-white rounded text-xs font-bold py-1 flex items-center justify-center hover:bg-slate-800"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </form>
+          <div className="space-y-1 max-h-32 overflow-y-auto">
+            {(project.saleAdditives || []).map((a) => (
+              <div key={a.id} className="flex items-center justify-between text-[11px] bg-slate-50 px-2 py-1 rounded">
+                <div className="truncate pr-2">
+                  <span className="text-slate-400 mr-1.5">{formatDateBR(a.date)}</span>
+                  <span className="font-semibold text-slate-800">{a.reference}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={`font-black ${a.type === 'deducao' ? 'text-rose-600' : 'text-emerald-700'}`}>
+                    {a.type === 'deducao' ? '-' : '+'}{formatBRL(a.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateProject({ saleAdditives: (project.saleAdditives || []).filter((x) => x.id !== a.id) })
+                    }
+                    className="text-slate-400 hover:text-rose-600"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+            {(project.saleAdditives || []).length === 0 && (
+              <p className="text-[10px] text-slate-400">Nenhum aditivo ou dedução lançado.</p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* BLOCO 2: RECEBIMENTOS DO CLIENTE */}
+      <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
+          <h3 className="text-xs font-black text-slate-900 uppercase">Recebimentos do Cliente</h3>
+          <div className="flex items-center gap-3 text-[11px] font-bold">
+            <span className="text-emerald-700">Recebido: {formatBRL(m.received)} ({m.receivedPct}%)</span>
+            <span className="text-sky-700">Saldo: {formatBRL(m.balanceToReceive)}</span>
+          </div>
+        </div>
+        <form onSubmit={addReceipt} className="grid grid-cols-2 sm:grid-cols-12 gap-1.5">
+          <input
+            type="date"
+            value={receipt.date}
+            onChange={(e) => setReceipt({ ...receipt, date: e.target.value })}
+            className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1"
+          />
+          <input
+            type="text"
+            placeholder="Descrição (Ex: Entrada 40%, Parcela 2)"
+            value={receipt.description}
+            onChange={(e) => setReceipt({ ...receipt, description: e.target.value })}
+            className="col-span-2 sm:col-span-5 text-xs border border-slate-200 rounded px-2 py-1"
+          />
+          <select
+            value={receipt.method}
+            onChange={(e) => setReceipt({ ...receipt, method: e.target.value })}
+            className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1 bg-white"
+          >
+            <option>PIX</option>
+            <option>TED</option>
+            <option>Boleto</option>
+            <option>Cartão</option>
+            <option>Dinheiro</option>
+          </select>
+          <input
+            type="number"
+            placeholder="Valor R$"
+            value={receipt.amount}
+            onChange={(e) => setReceipt({ ...receipt, amount: e.target.value })}
+            className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1"
+          />
+          <button
+            type="submit"
+            className="col-span-2 sm:col-span-1 bg-emerald-600 text-white rounded text-xs font-bold py-1 hover:bg-emerald-700"
+          >
+            + Add
+          </button>
+        </form>
+        <div className="overflow-x-auto">
+          <table className="w-full text-[11px]">
+            <thead>
+              <tr className="text-left text-slate-500 border-b border-slate-100">
+                <th className="py-1">Data</th>
+                <th className="py-1">Descrição</th>
+                <th className="py-1">Forma</th>
+                <th className="py-1 text-right">Valor</th>
+                <th className="py-1 w-8"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {(project.receipts || []).map((r) => (
+                <tr key={r.id} className="border-b border-slate-50">
+                  <td className="py-1 text-slate-500">{formatDateBR(r.date)}</td>
+                  <td className="py-1 font-semibold text-slate-800">{r.description}</td>
+                  <td className="py-1 text-slate-500">{r.method}</td>
+                  <td className="py-1 text-right font-black text-emerald-700">{formatBRL(r.amount)}</td>
+                  <td className="py-1 text-right">
+                    <button
+                      type="button"
+                      onClick={() => updateProject({ receipts: (project.receipts || []).filter((x) => x.id !== r.id) })}
+                      className="text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* BLOCO 3: VALOR NEGOCIADO POR EMPREITEIRO + ADITIVOS POR EMPREITEIRO */}
+      <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-3">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+          <h3 className="text-xs font-black text-slate-900 uppercase">
+            Valor Negociado por Empreiteiro (Orçamento Mão de Obra)
+          </h3>
+          <span className="text-xs font-black text-slate-900">
+            Total Orçado MDO: {formatBRL(m.totalPlannedLabor)}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          {CONTRACTORS.map((c) => {
+            const cb = calcContractorBudget(project, c);
+            return (
+              <div key={c} className="bg-slate-50 border border-slate-200 rounded p-2 space-y-1">
+                <label className="text-[10px] font-bold text-slate-700 block truncate" title={c}>{c}</label>
+                <input
+                  type="number"
+                  value={project.laborBudgets?.[c] ?? 0}
+                  onChange={(e) =>
+                    updateProject({
+                      laborBudgets: { ...(project.laborBudgets || {}), [c]: Number(e.target.value) || 0 }
+                    })
+                  }
+                  className="w-full text-xs font-bold border border-slate-200 rounded px-1.5 py-1 bg-white"
+                />
+                {cb.additives !== 0 && (
+                  <p className="text-[9px] font-bold text-amber-700">
+                    Adit: {cb.additives >= 0 ? '+' : ''}{formatBRL(cb.additives)} • Tot: {formatBRL(cb.total)}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* ADITIVOS POR EMPREITEIRO */}
+        <div className="pt-2 border-t border-slate-100 space-y-2">
+          <h4 className="text-[11px] font-black text-slate-800">
+            Aditivos / Deduções por Empreiteiro
+          </h4>
+          <form onSubmit={addLaborAdditive} className="grid grid-cols-2 sm:grid-cols-12 gap-1.5">
+            <input
+              type="date"
+              value={labAdd.date}
+              onChange={(e) => setLabAdd({ ...labAdd, date: e.target.value })}
+              className="sm:col-span-2 text-xs border border-slate-200 rounded px-1.5 py-1"
+            />
+            <select
+              value={labAdd.contractor}
+              onChange={(e) => setLabAdd({ ...labAdd, contractor: e.target.value })}
+              className="sm:col-span-3 text-xs border border-slate-200 rounded px-1.5 py-1 bg-white"
+            >
+              {CONTRACTORS.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            <select
+              value={labAdd.type}
+              onChange={(e) => setLabAdd({ ...labAdd, type: e.target.value })}
+              className="sm:col-span-2 text-xs border border-slate-200 rounded px-1.5 py-1 bg-white"
+            >
+              <option value="aditivo">+ Aditivo</option>
+              <option value="deducao">- Dedução</option>
+            </select>
+            <input
+              type="number"
+              placeholder="Valor R$"
+              value={labAdd.amount}
+              onChange={(e) => setLabAdd({ ...labAdd, amount: e.target.value })}
+              className="sm:col-span-2 text-xs border border-slate-200 rounded px-1.5 py-1"
+            />
+            <input
+              type="text"
+              placeholder="Referência"
+              value={labAdd.reference}
+              onChange={(e) => setLabAdd({ ...labAdd, reference: e.target.value })}
+              className="col-span-2 sm:col-span-2 text-xs border border-slate-200 rounded px-1.5 py-1"
+            />
+            <button
+              type="submit"
+              className="col-span-2 sm:col-span-1 bg-slate-900 text-white rounded text-xs font-bold py-1 hover:bg-slate-800"
+            >
+              + Add
+            </button>
+          </form>
+
+          <div className="space-y-1">
+            {(project.laborAdditives || []).map((a) => (
+              <div key={a.id} className="flex items-center justify-between text-[11px] bg-amber-50/70 border border-amber-100 px-2 py-1 rounded">
+                <div className="truncate pr-2">
+                  <span className="text-slate-400 mr-1.5">{formatDateBR(a.date)}</span>
+                  <span className="font-bold text-slate-900 mr-1.5">[{a.contractor}]</span>
+                  <span className="text-slate-700">{a.reference}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={`font-black ${a.type === 'deducao' ? 'text-rose-600' : 'text-amber-800'}`}>
+                    {a.type === 'deducao' ? '-' : '+'}{formatBRL(a.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateProject({ laborAdditives: (project.laborAdditives || []).filter((x) => x.id !== a.id) })
+                    }
+                    className="text-slate-400 hover:text-rose-600"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TabMaoDeObra({ project, updateProject }) {
+  const [form, setForm] = useState({
+    date: todayISO(),
+    contractor: CONTRACTORS[0],
+    description: '',
+    amount: ''
+  });
+
+  const handleAdd = (e) => {
+    e.preventDefault();
+    if (!form.amount || !form.description.trim()) return;
+    const next = [
+      ...(project.laborPayments || []),
+      { id: `lp-${Date.now()}`, ...form, amount: Number(form.amount) || 0 }
+    ];
+    updateProject({ laborPayments: next });
+    setForm({ date: todayISO(), contractor: form.contractor, description: '', amount: '' });
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* RESUMO POR EMPREITEIRO */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        {CONTRACTORS.map((c) => {
+          const b = calcContractorBudget(project, c);
+          return (
+            <div key={c} className="bg-white border border-slate-200 rounded-lg p-2 space-y-1">
+              <p className="text-[10px] font-black text-slate-800 truncate" title={c}>{c}</p>
+              <div className="text-[10px] space-y-0.5">
+                <div className="flex justify-between text-slate-500">
+                  <span>Orçado:</span>
+                  <span className="font-bold text-slate-800">{formatBRL(b.total)}</span>
+                </div>
+                <div className="flex justify-between text-emerald-700">
+                  <span>Pago:</span>
+                  <span className="font-bold">{formatBRL(b.paid)}</span>
+                </div>
+                <div className="flex justify-between text-amber-700">
+                  <span>Saldo:</span>
+                  <span className="font-black">{formatBRL(b.balance)}</span>
+                </div>
+              </div>
+              <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                <div className="h-full bg-sky-600 rounded-full" style={{ width: `${b.pct}%` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* LANÇAR PAGAMENTO */}
+      <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2.5">
+        <h3 className="text-xs font-black text-slate-900 uppercase">Lançar Pagamento / Medição</h3>
+        <form onSubmit={handleAdd} className="grid grid-cols-2 sm:grid-cols-12 gap-1.5">
+          <input
+            type="date"
+            value={form.date}
+            onChange={(e) => setForm({ ...form, date: e.target.value })}
+            className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5"
+          />
+          <select
+            value={form.contractor}
+            onChange={(e) => setForm({ ...form, contractor: e.target.value })}
+            className="sm:col-span-3 text-xs border border-slate-200 rounded px-2 py-1.5 bg-white"
+          >
+            {CONTRACTORS.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+          <input
+            type="text"
+            placeholder="Descrição da medição / serviço"
+            value={form.description}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+            className="col-span-2 sm:col-span-4 text-xs border border-slate-200 rounded px-2 py-1.5"
+          />
+          <input
+            type="number"
+            placeholder="Valor R$"
+            value={form.amount}
+            onChange={(e) => setForm({ ...form, amount: e.target.value })}
+            className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5"
+          />
+          <button
+            type="submit"
+            className="col-span-2 sm:col-span-1 bg-slate-900 text-white rounded text-xs font-bold py-1.5 hover:bg-slate-800"
+          >
+            + Add
+          </button>
+        </form>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-[11px]">
+            <thead>
+              <tr className="text-left text-slate-500 border-b border-slate-100">
+                <th className="py-1.5">Data</th>
+                <th className="py-1.5">Empreiteiro</th>
+                <th className="py-1.5">Descrição</th>
+                <th className="py-1.5 text-right">Valor</th>
+                <th className="py-1.5 w-8"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {(project.laborPayments || []).map((p) => (
+                <tr key={p.id} className="border-b border-slate-50">
+                  <td className="py-1.5 text-slate-500">{formatDateBR(p.date)}</td>
+                  <td className="py-1.5 font-bold text-slate-800">{p.contractor}</td>
+                  <td className="py-1.5 text-slate-700">{p.description}</td>
+                  <td className="py-1.5 text-right font-black text-slate-900">{formatBRL(p.amount)}</td>
+                  <td className="py-1.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateProject({ laborPayments: (project.laborPayments || []).filter((x) => x.id !== p.id) })
+                      }
+                      className="text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TabItemsList({ project, updateProject, fieldKey, title }) {
+  const items = project[fieldKey] || [];
+  const [form, setForm] = useState({
+    date: todayISO(),
+    name: '',
+    supplier: '',
+    quantity: 1,
+    unitPrice: '',
+    status: ITEM_STATUSES[0]
+  });
+
+  const totalValue = items.reduce((acc, i) => acc + (Number(i.quantity) || 0) * (Number(i.unitPrice) || 0), 0);
+  const aComprarValue = items
+    .filter((i) => i.status === 'A Comprar')
+    .reduce((acc, i) => acc + (Number(i.quantity) || 0) * (Number(i.unitPrice) || 0), 0);
+
+  const handleAdd = (e) => {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    const next = [
+      ...items,
+      {
+        id: `${fieldKey}-${Date.now()}`,
+        ...form,
+        quantity: Number(form.quantity) || 1,
+        unitPrice: Number(form.unitPrice) || 0
+      }
+    ];
+    updateProject({ [fieldKey]: next });
+    setForm({ date: todayISO(), name: '', supplier: '', quantity: 1, unitPrice: '', status: ITEM_STATUSES[0] });
+  };
+
+  const updateItemStatus = (id, status) => {
+    updateProject({
+      [fieldKey]: items.map((i) => (i.id === id ? { ...i, status } : i))
+    });
+  };
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+        <h3 className="text-xs font-black text-slate-900 uppercase">{title}</h3>
+        <div className="flex items-center gap-3 text-[11px] font-bold">
+          <span className="text-amber-700">A Comprar: {formatBRL(aComprarValue)}</span>
+          <span className="text-slate-900">Total: {formatBRL(totalValue)}</span>
+        </div>
+      </div>
+
+      <form onSubmit={handleAdd} className="grid grid-cols-2 sm:grid-cols-12 gap-1.5">
+        <input
+          type="date"
+          value={form.date}
+          onChange={(e) => setForm({ ...form, date: e.target.value })}
+          className="sm:col-span-2 text-xs border border-slate-200 rounded px-1.5 py-1.5"
+        />
+        <input
+          type="text"
+          placeholder="Item / Descrição"
+          value={form.name}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
+          className="col-span-2 sm:col-span-3 text-xs border border-slate-200 rounded px-2 py-1.5"
+        />
+        <input
+          type="text"
+          placeholder="Fornecedor / Marca"
+          value={form.supplier}
+          onChange={(e) => setForm({ ...form, supplier: e.target.value })}
+          className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5"
+        />
+        <input
+          type="number"
+          min="1"
+          placeholder="Qtd"
+          value={form.quantity}
+          onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+          className="sm:col-span-1 text-xs border border-slate-200 rounded px-1.5 py-1.5"
+        />
+        <input
+          type="number"
+          placeholder="Unit. R$"
+          value={form.unitPrice}
+          onChange={(e) => setForm({ ...form, unitPrice: e.target.value })}
+          className="sm:col-span-1 text-xs border border-slate-200 rounded px-1.5 py-1.5"
+        />
+        <select
+          value={form.status}
+          onChange={(e) => setForm({ ...form, status: e.target.value })}
+          className="sm:col-span-2 text-xs border border-slate-200 rounded px-1.5 py-1.5 bg-white"
+        >
+          {ITEM_STATUSES.map((s) => (
+            <option key={s} value={s}>{s}</option>
+          ))}
+        </select>
+        <button
+          type="submit"
+          className="col-span-2 sm:col-span-1 bg-slate-900 text-white rounded text-xs font-bold py-1.5 hover:bg-slate-800"
+        >
+          + Add
+        </button>
+      </form>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-[11px]">
+          <thead>
+            <tr className="text-left text-slate-500 border-b border-slate-100">
+              <th className="py-1.5">Data</th>
+              <th className="py-1.5">Item</th>
+              <th className="py-1.5">Fornecedor</th>
+              <th className="py-1.5 text-right">Qtd</th>
+              <th className="py-1.5 text-right">Total</th>
+              <th className="py-1.5">Status</th>
+              <th className="py-1.5 w-8"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item.id} className="border-b border-slate-50">
+                <td className="py-1.5 text-slate-500">{formatDateBR(item.date)}</td>
+                <td className="py-1.5 font-semibold text-slate-800">{item.name}</td>
+                <td className="py-1.5 text-slate-600">{item.supplier || '-'}</td>
+                <td className="py-1.5 text-right text-slate-700">{item.quantity}</td>
+                <td className="py-1.5 text-right font-black text-slate-900">
+                  {formatBRL((Number(item.quantity) || 0) * (Number(item.unitPrice) || 0))}
+                </td>
+                <td className="py-1.5">
+                  <select
+                    value={item.status}
+                    onChange={(e) => updateItemStatus(item.id, e.target.value)}
+                    className={`text-[10px] font-bold rounded border px-1.5 py-0.5 ${getStatusBadgeClass(item.status)}`}
+                  >
+                    {ITEM_STATUSES.map((s) => (
+                      <option key={s} value={s} className="bg-white text-slate-900">{s}</option>
+                    ))}
+                  </select>
+                </td>
+                <td className="py-1.5 text-right">
+                  <button
+                    type="button"
+                    onClick={() => updateProject({ [fieldKey]: items.filter((x) => x.id !== item.id) })}
+                    className="text-slate-400 hover:text-rose-600"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function TabChecklists({ project, updateProject, activeUser }) {
+  const [newTask, setNewTask] = useState({ group: 'Estrutura', task: '' });
+  const list = project.checklists || [];
+
+  const toggleItem = (id) => {
+    updateProject({
+      checklists: list.map((item) => {
+        if (item.id !== id) return item;
+        const nextDone = !item.done;
+        return {
+          ...item,
+          done: nextDone,
+          checker: nextDone ? item.checker || activeUser || 'Equipe' : '',
+          checkedAt: nextDone ? item.checkedAt || todayISO() : ''
+        };
+      })
+    });
+  };
+
+  const updateItemField = (id, patch) => {
+    updateProject({
+      checklists: list.map((item) => (item.id === id ? { ...item, ...patch } : item))
+    });
+  };
+
+  const deleteItem = (id) => {
+    updateProject({ checklists: list.filter((item) => item.id !== id) });
+  };
+
+  const addItem = (e) => {
+    e.preventDefault();
+    if (!newTask.task.trim()) return;
+    updateProject({
+      checklists: [
+        ...list,
+        {
+          id: `ck-${Date.now()}`,
+          group: newTask.group,
+          task: newTask.task.trim(),
+          done: false,
+          checker: '',
+          checkedAt: ''
+        }
+      ]
+    });
+    setNewTask({ ...newTask, task: '' });
+  };
+
+  const doneCount = list.filter((i) => i.done).length;
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+        <h3 className="text-xs font-black text-slate-900 uppercase">
+          Checklist de Qualidade ({doneCount}/{list.length})
+        </h3>
+      </div>
+
+      <form onSubmit={addItem} className="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
+        <select
+          value={newTask.group}
+          onChange={(e) => setNewTask({ ...newTask, group: e.target.value })}
+          className="sm:col-span-3 text-xs border border-slate-200 rounded px-2 py-1.5 bg-white"
+        >
+          <option>Pré-Obra</option>
+          <option>Estrutura</option>
+          <option>Instalações</option>
+          <option>Acabamento</option>
+          <option>Entrega</option>
+        </select>
+        <input
+          type="text"
+          placeholder="Nova atividade do checklist..."
+          value={newTask.task}
+          onChange={(e) => setNewTask({ ...newTask, task: e.target.value })}
+          className="sm:col-span-8 text-xs border border-slate-200 rounded px-2 py-1.5"
+        />
+        <button
+          type="submit"
+          className="sm:col-span-1 bg-slate-900 text-white rounded text-xs font-bold py-1.5 hover:bg-slate-800"
+        >
+          + Add
+        </button>
+      </form>
+
+      <div className="space-y-1.5">
+        {list.map((item) => (
+          <div
+            key={item.id}
+            className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 bg-slate-50 border border-slate-200/80 rounded px-2.5 py-1.5"
+          >
+            <div className="sm:col-span-6 flex items-center gap-2 min-w-0">
+              <button type="button" onClick={() => toggleItem(item.id)} className="shrink-0">
+                {item.done ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                ) : (
+                  <Circle className="w-4 h-4 text-slate-400" />
+                )}
+              </button>
+              <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 shrink-0">
+                {item.group}
+              </span>
+              <span className={`text-xs truncate ${item.done ? 'line-through text-slate-400' : 'font-semibold text-slate-800'}`}>
+                {item.task}
+              </span>
+            </div>
+
+            <div className="sm:col-span-3">
+              <input
+                type="text"
+                placeholder="Checador"
+                value={item.checker || ''}
+                onChange={(e) => updateItemField(item.id, { checker: e.target.value })}
+                className="w-full text-[11px] border border-slate-200 rounded px-2 py-1 bg-white"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <input
+                type="date"
+                value={item.checkedAt || ''}
+                onChange={(e) => updateItemField(item.id, { checkedAt: e.target.value })}
+                className="w-full text-[11px] border border-slate-200 rounded px-1.5 py-1 bg-white"
+              />
+            </div>
+
+            <div className="sm:col-span-1 flex justify-end">
+              <button
+                type="button"
+                onClick={() => deleteItem(item.id)}
+                title="Apagar item do checklist"
+                className="p-1 text-slate-400 hover:text-rose-600 rounded"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TabContabilidade({ project, updateProject }) {
+  const m = calcProjectMetrics(project);
+  const notes = project.accountingNotes || [];
+
+  const [form, setForm] = useState({
+    date: todayISO(),
+    number: '',
+    type: 'Serviço',
+    amount: '',
+    taxAmount: '',
+    attachment: '',
+    notes: ''
+  });
+
+  const totalServico = notes.filter((n) => n.type === 'Serviço').reduce((a, n) => a + (Number(n.amount) || 0), 0);
+  const totalProduto = notes.filter((n) => n.type === 'Produto').reduce((a, n) => a + (Number(n.amount) || 0), 0);
+  const totalFaturado = totalServico + totalProduto;
+  const totalImpostos = notes.reduce((a, n) => a + (Number(n.taxAmount) || 0), 0);
+  const pctFaturado = m.totalSale > 0 ? Math.round((totalFaturado / m.totalSale) * 100) : 0;
+  const saldoFaturar = Math.max(0, m.totalSale - totalFaturado);
+
+  const handleAdd = (e) => {
+    e.preventDefault();
+    if (!form.number.trim() || !form.amount) return;
+    updateProject({
+      accountingNotes: [
+        ...notes,
+        {
+          id: `nf-${Date.now()}`,
+          ...form,
+          amount: Number(form.amount) || 0,
+          taxAmount: Number(form.taxAmount) || 0
+        }
+      ]
+    });
+    setForm({ date: todayISO(), number: '', type: 'Serviço', amount: '', taxAmount: '', attachment: '', notes: '' });
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* RESUMO CONTÁBIL */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        <div className="bg-white border border-slate-200 rounded-lg p-2">
+          <p className="text-[9px] font-bold uppercase text-slate-500">NFS-e (Serviço)</p>
+          <p className="text-sm font-black text-sky-700">{formatBRL(totalServico)}</p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg p-2">
+          <p className="text-[9px] font-bold uppercase text-slate-500">NF-e (Produto)</p>
+          <p className="text-sm font-black text-indigo-700">{formatBRL(totalProduto)}</p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg p-2">
+          <p className="text-[9px] font-bold uppercase text-slate-500">Total Faturado</p>
+          <p className="text-sm font-black text-emerald-700">{formatBRL(totalFaturado)}</p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg p-2">
+          <p className="text-[9px] font-bold uppercase text-slate-500">% Faturado</p>
+          <p className="text-sm font-black text-slate-900">{pctFaturado}%</p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg p-2">
+          <p className="text-[9px] font-bold uppercase text-slate-500">Saldo a Faturar</p>
+          <p className="text-sm font-black text-amber-700">{formatBRL(saldoFaturar)}</p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg p-2">
+          <p className="text-[9px] font-bold uppercase text-slate-500">Impostos NFs</p>
+          <p className="text-sm font-black text-rose-600">{formatBRL(totalImpostos)}</p>
+        </div>
+      </div>
+
+      {/* LANÇAMENTO DE NOTAS */}
+      <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2.5">
+        <h3 className="text-xs font-black text-slate-900 uppercase">Lançar Nota Fiscal (Serviço ou Produto)</h3>
+        <form onSubmit={handleAdd} className="grid grid-cols-2 sm:grid-cols-12 gap-1.5">
+          <input
+            type="date"
+            value={form.date}
+            onChange={(e) => setForm({ ...form, date: e.target.value })}
+            className="sm:col-span-2 text-xs border border-slate-200 rounded px-1.5 py-1.5"
+          />
+          <select
+            value={form.type}
+            onChange={(e) => setForm({ ...form, type: e.target.value })}
+            className="sm:col-span-2 text-xs border border-slate-200 rounded px-1.5 py-1.5 bg-white"
+          >
+            <option value="Serviço">Serviço (NFS-e)</option>
+            <option value="Produto">Produto (NF-e)</option>
+          </select>
+          <input
+            type="text"
+            placeholder="Nº da Nota"
+            value={form.number}
+            onChange={(e) => setForm({ ...form, number: e.target.value })}
+            className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5"
+          />
+          <input
+            type="number"
+            placeholder="Valor R$"
+            value={form.amount}
+            onChange={(e) => setForm({ ...form, amount: e.target.value })}
+            className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5"
+          />
+          <input
+            type="number"
+            placeholder="Imposto R$"
+            value={form.taxAmount}
+            onChange={(e) => setForm({ ...form, taxAmount: e.target.value })}
+            className="sm:col-span-1 text-xs border border-slate-200 rounded px-1.5 py-1.5"
+          />
+          <label className="sm:col-span-2 text-[11px] border border-dashed border-slate-300 rounded px-2 py-1.5 flex items-center gap-1 cursor-pointer hover:bg-slate-50 truncate">
+            <Paperclip className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+            <span className="truncate">{form.attachment || 'Anexar PDF'}</span>
+            <input
+              type="file"
+              className="hidden"
+              onChange={(e) => setForm({ ...form, attachment: e.target.files?.[0]?.name || '' })}
+            />
+          </label>
+          <button
+            type="submit"
+            className="col-span-2 sm:col-span-1 bg-slate-900 text-white rounded text-xs font-bold py-1.5 hover:bg-slate-800"
+          >
+            + Add
+          </button>
+        </form>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-[11px]">
+            <thead>
+              <tr className="text-left text-slate-500 border-b border-slate-100">
+                <th className="py-1.5">Data</th>
+                <th className="py-1.5">Tipo</th>
+                <th className="py-1.5">Número</th>
+                <th className="py-1.5">Anexo</th>
+                <th className="py-1.5 text-right">Valor</th>
+                <th className="py-1.5 text-right">Imposto</th>
+                <th className="py-1.5 w-8"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {notes.map((n) => (
+                <tr key={n.id} className="border-b border-slate-50">
+                  <td className="py-1.5 text-slate-500">{formatDateBR(n.date)}</td>
+                  <td className="py-1.5">
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                        n.type === 'Serviço' ? 'bg-sky-100 text-sky-800' : 'bg-indigo-100 text-indigo-800'
+                      }`}
+                    >
+                      {n.type}
+                    </span>
+                  </td>
+                  <td className="py-1.5 font-bold text-slate-800">{n.number}</td>
+                  <td className="py-1.5 text-slate-500">{n.attachment || '-'}</td>
+                  <td className="py-1.5 text-right font-black text-slate-900">{formatBRL(n.amount)}</td>
+                  <td className="py-1.5 text-right text-rose-600 font-bold">{formatBRL(n.taxAmount)}</td>
+                  <td className="py-1.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => updateProject({ accountingNotes: notes.filter((x) => x.id !== n.id) })}
+                      className="text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TabDRE({ project }) {
+  const m = calcProjectMetrics(project);
+  const rows = [
+    { label: 'Venda Base Contrato', value: m.baseSale, bold: false },
+    { label: '(+/-) Aditivos e Deduções', value: m.additives, bold: false },
+    { label: '(=) Venda Bruta Total', value: m.totalSale, bold: true, bg: 'bg-slate-50' },
+    { label: `(-) Impostos (${m.taxRate}%)`, value: -m.taxValue, bold: false, color: 'text-rose-600' },
+    { label: '(=) Receita Líquida', value: m.netSale, bold: true, bg: 'bg-slate-50' },
+    { label: '(-) Materiais', value: -m.matCost, bold: false, color: 'text-rose-600' },
+    { label: '(-) Equipamentos', value: -m.eqCost, bold: false, color: 'text-rose-600' },
+    { label: '(-) Mão de Obra Civil', value: -m.civilLabCost, bold: false, color: 'text-rose-600' },
+    { label: '(-) Outras Mãos de Obra', value: -(m.labCost - m.civilLabCost), bold: false, color: 'text-rose-600' },
+    {
+      label: `(=) Resultado / Lucro Líquido (${m.marginPct}%)`,
+      value: m.profit,
+      bold: true,
+      bg: m.profit >= 0 ? 'bg-emerald-50' : 'bg-rose-50',
+      color: m.profit >= 0 ? 'text-emerald-800' : 'text-rose-700'
+    }
+  ];
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-lg p-3 max-w-2xl space-y-2">
+      <h3 className="text-xs font-black text-slate-900 uppercase border-b border-slate-100 pb-1.5">
+        DRE Gerencial da Obra
+      </h3>
+      <div className="divide-y divide-slate-100">
+        {rows.map((r, i) => (
+          <div key={i} className={`flex items-center justify-between px-2 py-1.5 text-xs ${r.bg || ''}`}>
+            <span className={r.bold ? 'font-black text-slate-900' : 'text-slate-700'}>{r.label}</span>
+            <span className={`${r.bold ? 'font-black' : 'font-semibold'} ${r.color || 'text-slate-900'}`}>
+              {formatBRL(r.value)}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// COMPONENTE PRINCIPAL: APP
+// ============================================================================
 export default function App() {
   const [projects, setProjects] = useState(() => {
     try {
-      const saved = localStorage.getItem('lazertec_erp_v4_projects');
-      return saved ? JSON.parse(saved) : INITIAL_PROJECTS;
-    } catch {
-      return INITIAL_PROJECTS;
-    }
-  });
-
-  // Configuração Supabase (prioriza localStorage, depois constantes DEFAULT)
-  const [supabaseConfig, setSupabaseConfig] = useState(() => {
-    try {
-      const saved = localStorage.getItem('lazertec_supabase_config');
+      const saved = localStorage.getItem(STORAGE_KEY_PROJECTS);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed.url && parsed.anonKey) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
     } catch {
-      // ignora erro de parse
+      // fallback
+    }
+    return INITIAL_PROJECTS;
+  });
+
+  const [selectedId, setSelectedId] = useState(null); // null = Visão Geral
+  const [activeTab, setActiveTab] = useState('onepage');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [activeUser, setActiveUser] = useState(() => localStorage.getItem(STORAGE_KEY_USER) || 'Diretoria');
+
+  // Supabase state
+  const [supaConfig, setSupaConfig] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_SUPABASE) || 'null');
+      if (saved?.url && saved?.anonKey) return saved;
+    } catch {
+      // ignore
     }
     return {
-      url: DEFAULT_SUPABASE_URL,
-      anonKey: DEFAULT_SUPABASE_ANON_KEY,
+      url: sanitizeSupabaseUrl(DEFAULT_SUPABASE_URL),
+      anonKey: DEFAULT_SUPABASE_ANON_KEY.trim(),
+      connected: Boolean(DEFAULT_SUPABASE_URL && DEFAULT_SUPABASE_ANON_KEY)
     };
   });
 
-  const [geminiKey, setGeminiKey] = useState(() => {
-    try {
-      return localStorage.getItem('lazertec_gemini_key') || '';
-    } catch {
-      return '';
-    }
-  });
+  const [showSupaModal, setShowSupaModal] = useState(false);
+  const [supaDraft, setSupaDraft] = useState({ url: supaConfig.url, anonKey: supaConfig.anonKey });
+  const [supaStatusMsg, setSupaStatusMsg] = useState('');
+  const [supaLoading, setSupaLoading] = useState(false);
+  const [copiedSql, setCopiedSql] = useState(false);
 
-  const [isSupabaseConnected, setIsSupabaseConnected] = useState(false);
-  const [syncState, setSyncState] = useState('idle'); // 'idle' | 'saving' | 'saved' | 'syncing' | 'error'
-  const [isSupabaseModalOpen, setIsSupabaseModalOpen] = useState(false);
-
-  const [currentUser, setCurrentUser] = useState(USERS[0]);
-  const [viewMode, setViewMode] = useState('overview'); // 'overview' | 'detail'
-  const [selectedProjectId, setSelectedProjectId] = useState(
-    INITIAL_PROJECTS[0].id
-  );
-  const [activeTab, setActiveTab] = useState('registro');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [channelFilter, setChannelFilter] = useState('Todos');
-
-  // Modais globais
-  const [isNewModalOpen, setIsNewModalOpen] = useState(false);
-  const [previewFile, setPreviewFile] = useState(null);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
-  const [toast, setToast] = useState(null);
+  // Modais (Nova Obra e Confirmar Exclusão - sem alert/confirm)
+  const [showNewModal, setShowNewModal] = useState(false);
+  const [newForm, setNewForm] = useState({ nickname: '', client: '' });
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   useEffect(() => {
     try {
-      localStorage.setItem(
-        'lazertec_erp_v4_projects',
-        JSON.stringify(projects)
-      );
-    } catch (e) {
-      console.error('Erro ao salvar no localStorage:', e);
+      localStorage.setItem(STORAGE_KEY_PROJECTS, JSON.stringify(projects));
+    } catch {
+      // ignore quota error
     }
   }, [projects]);
 
   useEffect(() => {
     try {
-      localStorage.setItem('lazertec_gemini_key', geminiKey);
+      localStorage.setItem(STORAGE_KEY_USER, activeUser);
     } catch {
-      // ignora
+      // ignore
     }
-  }, [geminiKey]);
+  }, [activeUser]);
 
-  const showToast = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3400);
-  };
+  // Funções de sincronização Supabase via REST API
+  const supaHeaders = (key) => ({
+    apikey: key,
+    Authorization: `Bearer ${key}`,
+    'Content-Type': 'application/json',
+    Prefer: 'resolution=merge-duplicates'
+  });
 
-  // Sincronização inicial automática se houver URL e Key configuradas
-  const syncFromCloud = async (cfg = supabaseConfig, silent = false) => {
-    if (!cfg?.url || !cfg?.anonKey) return false;
-    setSyncState('syncing');
+  const pullFromSupabase = async (cfg = supaConfig) => {
+    const cleanUrl = sanitizeSupabaseUrl(cfg.url);
+    if (!cleanUrl || !cfg.anonKey) return false;
+    setSupaLoading(true);
     try {
-      const cloudProjects = await supabaseFetchProjects(cfg.url, cfg.anonKey);
-      setIsSupabaseConnected(true);
-      if (cloudProjects.length > 0) {
-        setProjects(cloudProjects);
+      const res = await fetch(`${cleanUrl}/rest/v1/lazertec_obras?select=*&order=updated_at.desc`, {
+        headers: { apikey: cfg.anonKey, Authorization: `Bearer ${cfg.anonKey}` }
+      });
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(`Erro ${res.status}: ${txt}`);
       }
-      setSyncState('saved');
-      if (!silent) showToast('Sincronizado com o Supabase!');
+      const rows = await res.json();
+      if (Array.isArray(rows) && rows.length > 0) {
+        const mapped = rows.map((r) => r.dados).filter(Boolean);
+        if (mapped.length > 0) setProjects(mapped);
+      }
+      setSupaStatusMsg(`Conectado! ${rows.length} obra(s) sincronizada(s) da nuvem.`);
       return true;
     } catch (err) {
-      setIsSupabaseConnected(false);
-      setSyncState('error');
-      if (!silent) showToast(`Erro Supabase: ${err.message}`);
+      setSupaStatusMsg(`Falha ao conectar: ${err.message}`);
       return false;
+    } finally {
+      setSupaLoading(false);
     }
   };
 
-  useEffect(() => {
-    if (supabaseConfig.url && supabaseConfig.anonKey) {
-      syncFromCloud(supabaseConfig, true);
+  const upsertProjectToSupabase = async (proj, cfg = supaConfig) => {
+    if (!cfg.connected || !cfg.url || !cfg.anonKey) return;
+    const cleanUrl = sanitizeSupabaseUrl(cfg.url);
+    const m = calcProjectMetrics(proj);
+    try {
+      await fetch(`${cleanUrl}/rest/v1/lazertec_obras`, {
+        method: 'POST',
+        headers: supaHeaders(cfg.anonKey),
+        body: JSON.stringify({
+          id: proj.id,
+          apelido: proj.nickname,
+          cliente: proj.client,
+          endereco: proj.address || '',
+          bairro: proj.neighborhood || '',
+          status_atual: proj.status,
+          valor_venda_bruto: m.totalSale,
+          dados: proj,
+          updated_at: new Date().toISOString(),
+          updated_by: activeUser
+        })
+      });
+    } catch {
+      // silent fallback to localStorage
     }
+  };
+
+  const deleteProjectFromSupabase = async (id, cfg = supaConfig) => {
+    if (!cfg.connected || !cfg.url || !cfg.anonKey) return;
+    const cleanUrl = sanitizeSupabaseUrl(cfg.url);
+    try {
+      await fetch(`${cleanUrl}/rest/v1/lazertec_obras?id=eq.${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { apikey: cfg.anonKey, Authorization: `Bearer ${cfg.anonKey}` }
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  const pushAllToSupabase = async () => {
+    if (!supaConfig.url || !supaConfig.anonKey) return;
+    setSupaLoading(true);
+    try {
+      for (const p of projects) {
+        await upsertProjectToSupabase(p, { ...supaConfig, connected: true });
+      }
+      setSupaStatusMsg(`${projects.length} obra(s) enviada(s) para o Supabase com sucesso!`);
+    } catch (err) {
+      setSupaStatusMsg(`Erro ao enviar: ${err.message}`);
+    } finally {
+      setSupaLoading(false);
+    }
+  };
+
+  // Auto-pull inicial se tiver chaves configuradas
+  useEffect(() => {
+    if (supaConfig.connected && supaConfig.url && supaConfig.anonKey) {
+      pullFromSupabase(supaConfig);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Polling leve a cada 30 segundos quando conectado
-  useEffect(() => {
-    if (!isSupabaseConnected || !supabaseConfig.url || !supabaseConfig.anonKey)
-      return;
-    const interval = setInterval(() => {
-      syncFromCloud(supabaseConfig, true);
-    }, 30000);
-    return () => clearInterval(interval);
-  }, [isSupabaseConnected, supabaseConfig]);
-
-  const pushSingleProjectToCloud = async (proj) => {
-    if (!isSupabaseConnected || !supabaseConfig.url || !supabaseConfig.anonKey)
-      return;
-    setSyncState('saving');
-    try {
-      await supabaseUpsertProjects(
-        supabaseConfig.url,
-        supabaseConfig.anonKey,
-        [proj],
-        currentUser
-      );
-      setSyncState('saved');
-    } catch (err) {
-      setSyncState('error');
-      showToast(`Salvo localmente. Erro na nuvem: ${err.message}`);
+  const handleTestAndSaveSupabase = async (e) => {
+    e.preventDefault();
+    const cleanUrl = sanitizeSupabaseUrl(supaDraft.url);
+    const cleanKey = supaDraft.anonKey.trim();
+    const nextCfg = { url: cleanUrl, anonKey: cleanKey, connected: false };
+    const ok = await pullFromSupabase(nextCfg);
+    if (ok) {
+      const savedCfg = { url: cleanUrl, anonKey: cleanKey, connected: true };
+      setSupaConfig(savedCfg);
+      localStorage.setItem(STORAGE_KEY_SUPABASE, JSON.stringify(savedCfg));
     }
   };
 
-  const activeProject = useMemo(
-    () =>
-      projects.find((p) => p.id === selectedProjectId) || projects[0] || null,
-    [projects, selectedProjectId]
+  const selectedProject = useMemo(
+    () => projects.find((p) => p.id === selectedId) || null,
+    [projects, selectedId]
   );
 
-  const updateProject = (updater, msg) => {
-    if (!activeProject) return;
-    let updatedProj = null;
+  const filteredProjects = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return projects;
+    return projects.filter(
+      (p) =>
+        (p.nickname || '').toLowerCase().includes(q) ||
+        (p.client || '').toLowerCase().includes(q) ||
+        (p.neighborhood || '').toLowerCase().includes(q)
+    );
+  }, [projects, searchTerm]);
+
+  const updateSelectedProject = (patch) => {
+    if (!selectedId) return;
     setProjects((prev) =>
       prev.map((p) => {
-        if (p.id === activeProject.id) {
-          updatedProj = updater(p);
-          return updatedProj;
-        }
-        return p;
+        if (p.id !== selectedId) return p;
+        const updated = { ...p, ...patch };
+        upsertProjectToSupabase(updated);
+        return updated;
       })
     );
-    if (msg) showToast(msg);
-    if (updatedProj) {
-      pushSingleProjectToCloud(updatedProj);
-    }
   };
 
-  const handleCreateProject = (newProj) => {
-    setProjects((prev) => [newProj, ...prev]);
-    setSelectedProjectId(newProj.id);
-    setViewMode('detail');
-    setActiveTab('registro');
-    setIsNewModalOpen(false);
-    showToast(`Obra "${newProj.nickname}" cadastrada com sucesso!`);
-    pushSingleProjectToCloud(newProj);
+  const handleCreateProject = (e) => {
+    e.preventDefault();
+    if (!newForm.nickname.trim()) return;
+    const created = createBlankProject(newForm.nickname, newForm.client);
+    setProjects((prev) => [created, ...prev]);
+    upsertProjectToSupabase(created);
+    setSelectedId(created.id);
+    setActiveTab('onepage');
+    setNewForm({ nickname: '', client: '' });
+    setShowNewModal(false);
   };
 
-  const handleDeleteProject = async (projectId) => {
-    const remaining = projects.filter((p) => p.id !== projectId);
-    setProjects(remaining);
-    if (selectedProjectId === projectId) {
-      setSelectedProjectId(remaining[0]?.id || null);
-      setViewMode('overview');
-    }
-    setConfirmDeleteId(null);
-    showToast('Obra excluída com sucesso.');
-    if (isSupabaseConnected && supabaseConfig.url && supabaseConfig.anonKey) {
-      setSyncState('saving');
-      try {
-        await supabaseDeleteProject(
-          supabaseConfig.url,
-          supabaseConfig.anonKey,
-          projectId
-        );
-        setSyncState('saved');
-      } catch (err) {
-        setSyncState('error');
-        showToast(`Erro ao excluir na nuvem: ${err.message}`);
-      }
-    }
+  const confirmDeleteProject = async () => {
+    if (!deleteTarget) return;
+    const id = deleteTarget.id;
+    setProjects((prev) => prev.filter((p) => p.id !== id));
+    if (selectedId === id) setSelectedId(null);
+    await deleteProjectFromSupabase(id);
+    setDeleteTarget(null);
   };
 
-  const handleResetDemo = () => {
-    setProjects(INITIAL_PROJECTS);
-    setSelectedProjectId(INITIAL_PROJECTS[0].id);
-    setConfirmReset(false);
-    showToast('Dados de demonstração restaurados.');
-  };
-
-  // KPIs consolidados da Visão Geral
-  const portfolioStats = useMemo(() => {
-    let totalSale = 0;
-    let totalNet = 0;
-    let totalReceived = 0;
-    let totalCosts = 0;
+  // KPIs CONSOLIDADOS DA VISÃO GERAL
+  const portfolioKPIs = useMemo(() => {
+    let vendaBruta = 0;
+    let vendaLiquida = 0;
+    let recebido = 0;
+    let saldoReceber = 0;
+    let totalCustos = 0;
+    let mdoCivil = 0;
+    let prazoSum = 0;
+    let overdueCount = 0;
 
     projects.forEach((p) => {
-      const sale = Number(p.grossSaleValue) || 0;
-      const tax = (sale * (Number(p.taxRate) || 0)) / 100;
-      const received = (p.receipts || []).reduce(
-        (acc, r) => acc + (Number(r.amount) || 0),
-        0
-      );
-      const matCost = (p.materials || []).reduce(
-        (acc, m) =>
-          acc + (Number(m.quantity) || 0) * (Number(m.unitPrice) || 0),
-        0
-      );
-      const labCost = (p.laborPayments || []).reduce(
-        (acc, l) => acc + (Number(l.amount) || 0),
-        0
-      );
-      const eqCost = (p.equipments || []).reduce(
-        (acc, e) =>
-          acc + (Number(e.quantity) || 0) * (Number(e.unitPrice) || 0),
-        0
-      );
-
-      totalSale += sale;
-      totalNet += sale - tax;
-      totalReceived += received;
-      totalCosts += matCost + labCost + eqCost;
+      const m = calcProjectMetrics(p);
+      vendaBruta += m.totalSale;
+      vendaLiquida += m.netSale;
+      recebido += m.received;
+      saldoReceber += m.balanceToReceive;
+      totalCustos += m.totalCost;
+      mdoCivil += m.civilLabCost;
+      prazoSum += m.schedule.pct;
+      if (m.schedule.isOverdue) overdueCount += 1;
     });
 
+    const pctRecebido = vendaBruta > 0 ? Math.round((recebido / vendaBruta) * 100) : 0;
+    const pctCustosTotal = vendaBruta > 0 ? Math.round((totalCustos / vendaBruta) * 100) : 0;
+    const pctCustosCivil = vendaBruta > 0 ? Math.round((mdoCivil / vendaBruta) * 100) : 0;
+    const pctPrazoMedio = projects.length > 0 ? Math.round(prazoSum / projects.length) : 0;
+
     return {
-      totalSale,
-      totalNet,
-      totalReceived,
-      totalCosts,
-      projectedMargin: totalNet - totalCosts,
+      vendaBruta,
+      vendaLiquida,
+      recebido,
+      pctRecebido,
+      saldoReceber,
+      totalCustos,
+      pctCustosTotal,
+      pctCustosCivil,
+      pctPrazoMedio,
+      overdueCount
     };
   }, [projects]);
 
-  const filteredProjects = useMemo(() => {
-    return projects.filter((p) => {
-      const matchesChannel =
-        channelFilter === 'Todos' || p.channel === channelFilter;
-      const q = searchTerm.toLowerCase().trim();
-      const matchesQuery =
-        !q ||
-        (p.nickname || '').toLowerCase().includes(q) ||
-        (p.clientName || '').toLowerCase().includes(q) ||
-        (p.neighborhood || '').toLowerCase().includes(q);
-      return matchesChannel && matchesQuery;
-    });
-  }, [projects, channelFilter, searchTerm]);
+  const TABS = [
+    { id: 'onepage', label: '1 Página', icon: LayoutDashboard },
+    { id: 'cadastro', label: 'Dados Cadastrais', icon: Building2 },
+    { id: 'venda', label: 'Vendas', icon: DollarSign },
+    { id: 'mao_de_obra', label: 'Mão de Obra', icon: HardHat },
+    { id: 'materiais', label: 'Materiais', icon: Package },
+    { id: 'equipamentos', label: 'Equipamentos', icon: Wrench },
+    { id: 'checklists', label: 'Checklists', icon: ClipboardList },
+    { id: 'contabilidade', label: 'Contabilidade', icon: Receipt },
+    { id: 'dre', label: 'DRE', icon: BarChart3 }
+  ];
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col lg:flex-row font-sans">
-      {/* SIDEBAR DESKTOP */}
-      <aside className="w-full lg:w-72 bg-slate-950 text-slate-100 flex flex-col shrink-0 border-b lg:border-b-0 lg:border-r border-slate-800">
-        <div className="p-5 border-b border-slate-800 flex items-center justify-between lg:block">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-900/40 shrink-0">
-              <Building2 className="w-5 h-5 text-white" />
+    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col">
+      {/* TOP BAR COMPACTA */}
+      <header className="bg-slate-900 text-white px-3 py-2 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30 shadow">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSelectedId(null)}
+            className="flex items-center gap-1.5 text-left"
+          >
+            <div className="w-7 h-7 rounded-md bg-sky-500 flex items-center justify-center font-black text-xs">
+              LT
             </div>
             <div>
-              <h1 className="font-black text-base tracking-tight text-white leading-tight">
-                LAZERTEC
-              </h1>
-              <p className="text-[11px] font-semibold text-sky-400 tracking-wide uppercase">
-                Piscinas Alto Padrão
-              </p>
+              <h1 className="text-xs font-black tracking-tight leading-none">LAZERTEC ERP</h1>
+              <p className="text-[9px] text-sky-300 leading-none mt-0.5">Gestão de Obras de Piscinas</p>
             </div>
-          </div>
-
-          <button
-            onClick={() => setIsNewModalOpen(true)}
-            className="lg:hidden bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-3 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Nova Obra
           </button>
         </div>
 
-        <div className="p-4 space-y-2 flex-1 overflow-y-auto">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* STATUS SUPABASE */}
           <button
-            onClick={() => setViewMode('overview')}
-            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
-              viewMode === 'overview'
-                ? 'bg-sky-600 text-white shadow-md'
-                : 'text-slate-300 hover:bg-slate-800/80'
+            type="button"
+            onClick={() => {
+              setSupaDraft({ url: supaConfig.url, anonKey: supaConfig.anonKey });
+              setShowSupaModal(true);
+            }}
+            className={`flex items-center gap-1 px-2 py-1 rounded text-[10px] font-bold border ${
+              supaConfig.connected
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                : 'bg-amber-500/20 text-amber-200 border-amber-400/40'
             }`}
           >
-            <span className="flex items-center gap-2.5">
-              <BarChart3 className="w-4 h-4" />
-              Visão Geral (Obras)
-            </span>
-            <span className="text-xs bg-slate-900/50 px-2 py-0.5 rounded-full">
-              {projects.length}
-            </span>
+            {supaConfig.connected ? <Cloud className="w-3.5 h-3.5" /> : <CloudOff className="w-3.5 h-3.5" />}
+            <span>{supaConfig.connected ? 'Nuvem: Supabase Conectado' : 'Modo Local (Conectar Supabase)'}</span>
           </button>
 
-          <button
-            onClick={() => setIsNewModalOpen(true)}
-            className="hidden lg:flex w-full items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 text-xs font-extrabold py-2.5 rounded-xl transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Cadastrar Nova Obra
-          </button>
-
-          <div className="pt-4">
-            <p className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-2">
-              Obras em Carteira
-            </p>
-            <div className="space-y-1.5 max-h-48 lg:max-h-none overflow-y-auto">
-              {projects.map((proj) => {
-                const isSelected =
-                  viewMode === 'detail' && activeProject?.id === proj.id;
-                const latestStatus =
-                  [...(proj.statusLogs || [])].sort((a, b) =>
-                    b.date > a.date ? 1 : -1
-                  )[0]?.stage || 'Escavação/Demolição';
-                return (
-                  <button
-                    key={proj.id}
-                    onClick={() => {
-                      setSelectedProjectId(proj.id);
-                      setViewMode('detail');
-                    }}
-                    className={`w-full text-left px-3 py-2.5 rounded-xl transition-all border cursor-pointer ${
-                      isSelected
-                        ? 'bg-slate-800 border-sky-500/60 text-white'
-                        : 'bg-transparent border-transparent hover:bg-slate-900 text-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-xs truncate">
-                        {proj.nickname}
-                      </span>
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    </div>
-                    <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                      {proj.clientName}
-                    </div>
-                    <div className="mt-1.5 inline-block text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-950 text-sky-300 border border-sky-800/60">
-                      {latestStatus}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        <div className="p-4 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-500">
-          <span>ERP Lazertec v4.2</span>
-          <button
-            onClick={() => setConfirmReset(true)}
-            className="hover:text-slate-300 flex items-center gap-1 cursor-pointer"
-            title="Restaurar dados iniciais"
-          >
-            <RotateCcw className="w-3 h-3" /> Demo
-          </button>
-        </div>
-      </aside>
-
-      {/* ÁREA PRINCIPAL */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* TOPBAR COM STATUS SUPABASE E SELETOR DE USUÁRIO ATUAL */}
-        <header className="bg-white border-b border-slate-200 px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-30">
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-700">
-            <Building2 className="w-4 h-4 text-sky-600" />
-            <span>Construtora Lazertec — Gestão de Obras & Custos</span>
+          {/* USUÁRIO ATIVO */}
+          <div className="hidden sm:flex items-center gap-1 bg-slate-800 border border-slate-700 rounded px-2 py-0.5">
+            <User className="w-3 h-3 text-slate-400" />
+            <input
+              type="text"
+              value={activeUser}
+              onChange={(e) => setActiveUser(e.target.value)}
+              className="bg-transparent text-[10px] font-bold text-white w-20 focus:outline-none"
+              title="Usuário ativo para checagens e sincronização"
+            />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Indicador discreto de sincronização */}
-            {isSupabaseConnected && (
-              <div className="flex items-center gap-1.5">
-                {syncState === 'saving' && (
-                  <span className="text-[11px] font-bold text-sky-700 flex items-center gap-1 bg-sky-50 px-2.5 py-1 rounded-lg">
-                    <Loader2 className="w-3 h-3 animate-spin" /> Salvando na
-                    nuvem...
-                  </span>
-                )}
-                {syncState === 'saved' && (
-                  <span className="text-[11px] font-bold text-emerald-700 hidden md:inline">
-                    Salvo no Supabase
-                  </span>
-                )}
-                <button
-                  onClick={() => syncFromCloud(supabaseConfig, false)}
-                  title="Atualizar dados da nuvem agora"
-                  className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer"
-                >
-                  <RefreshCw
-                    className={`w-3.5 h-3.5 ${
-                      syncState === 'syncing' ? 'animate-spin text-sky-600' : ''
-                    }`}
-                  />
-                </button>
-              </div>
-            )}
+          <button
+            type="button"
+            onClick={() => setShowNewModal(true)}
+            className="bg-sky-500 hover:bg-sky-400 text-white px-2.5 py-1 rounded text-[11px] font-black flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" /> Nova Obra
+          </button>
+        </div>
+      </header>
 
-            {/* Badge Status Supabase */}
+      {/* SELETOR COMPACTO MOBILE (ANDROID) */}
+      <div className="md:hidden bg-white border-b border-slate-200 px-2.5 py-1.5 flex items-center gap-2">
+        <select
+          value={selectedId || ''}
+          onChange={(e) => {
+            setSelectedId(e.target.value || null);
+            setActiveTab('onepage');
+          }}
+          className="flex-1 text-xs font-bold border border-slate-200 rounded px-2 py-1 bg-slate-50"
+        >
+          <option value="">📊 Visão Geral ({projects.length} obras)</option>
+          {projects.map((p) => (
+            <option key={p.id} value={p.id}>
+              🏊 {p.nickname} — {p.status}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* CORPO PRINCIPAL */}
+      <div className="flex-1 flex min-h-0">
+        {/* SIDEBAR DESKTOP ENXUTA */}
+        <aside className="hidden md:flex w-56 bg-white border-r border-slate-200 flex-col shrink-0">
+          <div className="p-2 border-b border-slate-100 space-y-1.5">
             <button
-              onClick={() => setIsSupabaseModalOpen(true)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-all cursor-pointer ${
-                isSupabaseConnected
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+              type="button"
+              onClick={() => setSelectedId(null)}
+              className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs font-black ${
+                !selectedId ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
               }`}
             >
-              {isSupabaseConnected ? (
-                <>
-                  <Cloud className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Nuvem: Supabase Conectado</span>
-                </>
-              ) : (
-                <>
-                  <CloudOff className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Modo Local (Conectar Supabase)</span>
-                </>
-              )}
+              <LayoutDashboard className="w-3.5 h-3.5" /> Visão Geral ({projects.length})
             </button>
-
-            {/* Seletor de Usuário Atual */}
-            <div className="flex items-center gap-2 bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl">
-              <UserCircle2 className="w-4 h-4 text-sky-600 shrink-0" />
-              <span className="text-[11px] font-bold uppercase text-slate-500 hidden sm:inline">
-                Usuário:
-              </span>
-              <select
-                value={currentUser}
-                onChange={(e) => setCurrentUser(e.target.value)}
-                className="bg-transparent text-xs sm:text-sm font-extrabold text-slate-900 focus:outline-none cursor-pointer"
-              >
-                {USERS.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
-                ))}
-              </select>
+            <div className="relative">
+              <Search className="w-3 h-3 text-slate-400 absolute left-2 top-2" />
+              <input
+                type="text"
+                placeholder="Filtrar obra..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full text-[11px] border border-slate-200 rounded pl-6 pr-2 py-1 bg-slate-50"
+              />
             </div>
           </div>
-        </header>
 
-        {/* CONTEÚDO */}
-        <main className="p-4 sm:p-8 flex-1 max-w-7xl w-full mx-auto">
-          {viewMode === 'overview' || !activeProject ? (
-            <div className="space-y-6">
-              {/* CABEÇALHO VISÃO GERAL */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-2xl font-black text-slate-900">
-                    Painel Executivo de Obras
-                  </h2>
-                  <p className="text-sm text-slate-500">
-                    Controle financeiro, operacional, materiais e equipamentos
-                    por piscina
+          <div className="flex-1 overflow-y-auto p-1.5 space-y-1">
+            {filteredProjects.map((p) => {
+              const m = calcProjectMetrics(p);
+              const active = p.id === selectedId;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(p.id);
+                    setActiveTab('onepage');
+                  }}
+                  className={`w-full text-left px-2.5 py-1.5 rounded border transition ${
+                    active
+                      ? 'bg-sky-50 border-sky-300 text-sky-950'
+                      : 'bg-white border-transparent hover:bg-slate-50 text-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-black truncate">{p.nickname}</span>
+                    {m.schedule.isOverdue && (
+                      <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" title="Atrasada" />
+                    )}
+                  </div>
+                  <p className="text-[9px] text-slate-500 truncate">{p.status}</p>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* ÁREA DE CONTEÚDO */}
+        <main className="flex-1 p-2.5 md:p-3 overflow-y-auto space-y-2.5 min-w-0">
+          {!selectedProject ? (
+            /* ============================================================
+               VISÃO GERAL (TELA INICIAL)
+               ============================================================ */
+            <div className="space-y-2.5">
+              {/* 5 INDICADORES SOLICITADOS */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                <div className="bg-white rounded-lg border border-slate-200 p-2.5 shadow-sm">
+                  <p className="text-[9px] font-extrabold uppercase text-slate-500">Venda Bruta</p>
+                  <p className="text-base font-black text-slate-900 leading-tight mt-0.5">
+                    {formatBRL(portfolioKPIs.vendaBruta)}
+                  </p>
+                  <p className="text-[9px] text-slate-500 mt-0.5">
+                    Líq: {formatBRL(portfolioKPIs.vendaLiquida)}
                   </p>
                 </div>
-                <button
-                  onClick={() => setIsNewModalOpen(true)}
-                  className="bg-sky-600 hover:bg-sky-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 shadow-sm cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" /> Nova Obra
-                </button>
-              </div>
 
-              {/* KPI CARDS */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <KpiCard
-                  title="Venda Bruta Contratada"
-                  value={formatBRL(portfolioStats.totalSale)}
-                  sub={`Líquido pós-impostos: ${formatBRL(
-                    portfolioStats.totalNet
-                  )}`}
-                  color="text-slate-900"
-                />
-                <KpiCard
-                  title="Total Recebido"
-                  value={formatBRL(portfolioStats.totalReceived)}
-                  sub={
-                    portfolioStats.totalSale > 0
-                      ? `${Math.round(
-                          (portfolioStats.totalReceived /
-                            portfolioStats.totalSale) *
-                            100
-                        )}% do faturamento total`
-                      : '0%'
-                  }
-                  color="text-emerald-700"
-                />
-                <KpiCard
-                  title="Custos Lançados"
-                  value={formatBRL(portfolioStats.totalCosts)}
-                  sub="Materiais + Mão de Obra + Equip."
-                  color="text-amber-700"
-                />
-                <KpiCard
-                  title="Saldo Líquido Projetado"
-                  value={formatBRL(portfolioStats.projectedMargin)}
-                  sub="Receita Líquida - Custos Atuais"
-                  color={
-                    portfolioStats.projectedMargin >= 0
-                      ? 'text-sky-700'
-                      : 'text-rose-700'
-                  }
-                />
-              </div>
-
-              {/* FILTROS */}
-              <div className="bg-white p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    placeholder="Buscar por apelido, cliente ou bairro..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
-                  />
+                <div className="bg-white rounded-lg border border-slate-200 p-2.5 shadow-sm">
+                  <p className="text-[9px] font-extrabold uppercase text-emerald-700">Recebido</p>
+                  <p className="text-base font-black text-emerald-700 leading-tight mt-0.5">
+                    {formatBRL(portfolioKPIs.recebido)}
+                  </p>
+                  <p className="text-[9px] font-bold text-emerald-600 mt-0.5">
+                    {portfolioKPIs.pctRecebido}% da venda
+                  </p>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {['Todos', ...CHANNELS].map((ch) => (
-                    <button
-                      key={ch}
-                      onClick={() => setChannelFilter(ch)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        channelFilter === ch
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                      }`}
-                    >
-                      {ch}
-                    </button>
-                  ))}
+
+                <div className="bg-white rounded-lg border border-slate-200 p-2.5 shadow-sm">
+                  <p className="text-[9px] font-extrabold uppercase text-sky-700">Saldo a Receber</p>
+                  <p className="text-base font-black text-sky-700 leading-tight mt-0.5">
+                    {formatBRL(portfolioKPIs.saldoReceber)}
+                  </p>
+                  <p className="text-[9px] text-slate-500 mt-0.5">
+                    {100 - portfolioKPIs.pctRecebido}% restante
+                  </p>
+                </div>
+
+                <div className="bg-white rounded-lg border border-slate-200 p-2.5 shadow-sm">
+                  <p className="text-[9px] font-extrabold uppercase text-amber-700">Total de Custos</p>
+                  <p className="text-base font-black text-slate-900 leading-tight mt-0.5">
+                    {formatBRL(portfolioKPIs.totalCustos)}
+                  </p>
+                  <div className="flex items-center gap-2 text-[9px] font-bold mt-0.5">
+                    <span className="text-amber-700">Custos: {portfolioKPIs.pctCustosTotal}%</span>
+                    <span className="text-slate-400">•</span>
+                    <span className="text-indigo-700">MDO Civil: {portfolioKPIs.pctCustosCivil}%</span>
+                  </div>
+                </div>
+
+                <div className="col-span-2 sm:col-span-1 bg-white rounded-lg border border-slate-200 p-2.5 shadow-sm">
+                  <p className="text-[9px] font-extrabold uppercase text-slate-500">% Prazo</p>
+                  <p className="text-base font-black text-slate-900 leading-tight mt-0.5">
+                    {portfolioKPIs.pctPrazoMedio}%
+                  </p>
+                  <p className={`text-[9px] font-bold mt-0.5 ${portfolioKPIs.overdueCount > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                    {portfolioKPIs.overdueCount > 0
+                      ? `${portfolioKPIs.overdueCount} obra(s) em atraso`
+                      : 'Todas dentro do prazo'}
+                  </p>
                 </div>
               </div>
 
-              {/* LISTA DE OBRAS */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {filteredProjects.map((proj) => {
-                  const sched = calcScheduleMetrics(
-                    proj.startDate,
-                    proj.expectedEndDate
-                  );
-                  const received = (proj.receipts || []).reduce(
-                    (a, r) => a + (Number(r.amount) || 0),
-                    0
-                  );
-                  const sale = Number(proj.grossSaleValue) || 0;
-                  const recPct =
-                    sale > 0 ? Math.round((received / sale) * 100) : 0;
-                  const matCost = (proj.materials || []).reduce(
-                    (a, m) =>
-                      a +
-                      (Number(m.quantity) || 0) * (Number(m.unitPrice) || 0),
-                    0
-                  );
-                  const labCost = (proj.laborPayments || []).reduce(
-                    (a, l) => a + (Number(l.amount) || 0),
-                    0
-                  );
-                  const eqCost = (proj.equipments || []).reduce(
-                    (a, e) =>
-                      a +
-                      (Number(e.quantity) || 0) * (Number(e.unitPrice) || 0),
-                    0
-                  );
-                  const totalCost = matCost + labCost + eqCost;
-                  const currentStage =
-                    [...(proj.statusLogs || [])].sort((a, b) =>
-                      b.date > a.date ? 1 : -1
-                    )[0]?.stage || 'Escavação/Demolição';
+              {/* PRIMEIRA PARTE: GRÁFICO MENSAL (FATURAMENTO × DESPESAS) + COMPARATIVO POR OBRA */}
+              <PortfolioChartsStrip projects={filteredProjects} />
 
+              {/* CARDS DE RESUMO DAS OBRAS */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+                {filteredProjects.map((p) => {
+                  const m = calcProjectMetrics(p);
                   return (
                     <div
-                      key={proj.id}
-                      className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between gap-4"
+                      key={p.id}
+                      className="bg-white rounded-lg border border-slate-200 p-2.5 shadow-sm flex flex-col justify-between gap-2 hover:border-sky-300 transition"
                     >
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <span className="inline-block text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 mb-1.5">
-                              {proj.channel}
-                            </span>
-                            <h3 className="font-black text-lg text-slate-900 leading-snug">
-                              {proj.nickname}
-                            </h3>
-                            <p className="text-xs font-semibold text-slate-500">
-                              {proj.clientName} • {proj.neighborhood}
-                            </p>
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-1.5">
+                          <div className="min-w-0">
+                            <h3 className="text-xs font-black text-slate-900 truncate">{p.nickname}</h3>
+                            <p className="text-[10px] text-slate-500 truncate">{p.client}</p>
                           </div>
-                          <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-900 text-white shrink-0">
-                            {currentStage}
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[9px] font-bold shrink-0">
+                            {p.status}
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2 mt-4 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                        {/* 3 GRÁFICOS CIRCULARES */}
+                        <div className="grid grid-cols-3 gap-1 py-1 bg-slate-50 rounded-md border border-slate-100">
+                          <MiniRingChart value={m.receivedPct} label="Recebido" color="#10b981" />
+                          <MiniRingChart value={m.costPct} label="Custos" color="#f59e0b" />
+                          <MiniRingChart
+                            value={m.schedule.pct}
+                            label="Prazo"
+                            color={m.schedule.isOverdue ? '#ef4444' : '#0284c7'}
+                          />
+                        </div>
+
+                        {/* RESUMO FINANCEIRO COMPACTO */}
+                        <div className="grid grid-cols-2 gap-1 text-[10px]">
                           <div>
-                            <p className="text-[10px] uppercase font-bold text-slate-400">
-                              Venda
-                            </p>
-                            <p className="text-xs sm:text-sm font-black text-slate-900">
-                              {formatBRL(sale)}
-                            </p>
+                            <span className="text-slate-400">Venda: </span>
+                            <strong className="text-slate-900">{formatBRL(m.totalSale)}</strong>
                           </div>
-                          <div>
-                            <p className="text-[10px] uppercase font-bold text-slate-400">
-                              Recebido ({recPct}%)
-                            </p>
-                            <p className="text-xs sm:text-sm font-black text-emerald-700">
-                              {formatBRL(received)}
-                            </p>
-                          </div>
-                          <div>
-                            <p className="text-[10px] uppercase font-bold text-slate-400">
-                              Custo Atual
-                            </p>
-                            <p className="text-xs sm:text-sm font-black text-amber-700">
-                              {formatBRL(totalCost)}
-                            </p>
+                          <div className="text-right">
+                            <span className="text-slate-400">Saldo: </span>
+                            <strong className="text-sky-700">{formatBRL(m.balanceToReceive)}</strong>
                           </div>
                         </div>
 
-                        <div className="mt-3">
-                          <div className="flex items-center justify-between text-[11px] font-bold text-slate-600 mb-1">
-                            <span>Prazo: {sched.daysElapsed} dias de obra</span>
-                            <span>{sched.percentComplete}% concluído</span>
+                        {/* PREVISÃO DE GASTOS: MATERIAL, MDO E TOTAL */}
+                        <div className="bg-amber-50/70 border border-amber-200/80 rounded-md px-2 py-1.5 space-y-1">
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <div className="min-w-0">
+                              <p className="text-[8px] font-extrabold uppercase text-amber-800 truncate">
+                                Prev. Gastos Material
+                              </p>
+                              <p className="text-[10px] font-black text-slate-900 truncate">
+                                {formatBRL(m.previsaoGastosMaterial)}
+                              </p>
+                            </div>
+                            <div className="min-w-0 border-l border-amber-200 pl-1.5">
+                              <p className="text-[8px] font-extrabold uppercase text-amber-800 truncate">
+                                Prev. Gastos MDO
+                              </p>
+                              <p className="text-[10px] font-black text-slate-900 truncate">
+                                {formatBRL(m.previsaoGastosMdo)}
+                              </p>
+                            </div>
                           </div>
-                          <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${
-                                sched.isOverdue ? 'bg-rose-500' : 'bg-sky-500'
-                              }`}
-                              style={{ width: `${sched.percentComplete}%` }}
-                            />
+                          <div className="flex items-center justify-between border-t border-amber-200/90 pt-1">
+                            <span className="text-[8px] font-extrabold uppercase text-amber-900">
+                              Prev. Gastos Totais (Mat + MDO)
+                            </span>
+                            <span className="text-[11px] font-black text-amber-950">
+                              {formatBRL(m.previsaoGastosTotal)}
+                            </span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
                         <button
-                          onClick={() => setConfirmDeleteId(proj.id)}
-                          className="text-xs font-bold px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+                          type="button"
+                          onClick={() => {
+                            setSelectedId(p.id);
+                            setActiveTab('onepage');
+                          }}
+                          className="flex-1 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold py-1 rounded"
                         >
-                          <Trash2 className="w-3.5 h-3.5" /> Excluir Obra
+                          Abrir Obra
                         </button>
                         <button
-                          onClick={() => {
-                            setSelectedProjectId(proj.id);
-                            setViewMode('detail');
-                            setActiveTab('registro');
-                          }}
-                          className="bg-slate-900 hover:bg-sky-600 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+                          type="button"
+                          onClick={() => setDeleteTarget(p)}
+                          className="px-2 py-1 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 text-[10px] font-bold flex items-center gap-1"
+                          title="Excluir obra"
                         >
-                          Abrir Obra <ChevronRight className="w-4 h-4" />
+                          <Trash2 className="w-3 h-3" /> Excluir
                         </button>
                       </div>
                     </div>
@@ -1379,2792 +2736,288 @@ export default function App() {
               </div>
             </div>
           ) : (
-            /* VISÃO DETALHADA DA OBRA COM 8 ABAS */
-            <div className="space-y-5">
+            /* ============================================================
+               PAINEL INTERNO DA OBRA SELECIONADA
+               ============================================================ */
+            <div className="space-y-2.5">
               {/* CABEÇALHO DA OBRA */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <button
-                      onClick={() => setViewMode('overview')}
-                      className="text-xs font-bold text-sky-600 hover:text-sky-800 flex items-center gap-1 mb-2 cursor-pointer"
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" /> Voltar para Todas as
-                      Obras
-                    </button>
-                    <h2 className="text-xl sm:text-2xl font-black text-slate-900">
-                      {activeProject.nickname}
+              <div className="bg-white border border-slate-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-black text-slate-900 truncate">
+                      {selectedProject.nickname}
                     </h2>
-                    <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                      Cliente: <strong>{activeProject.clientName}</strong> •{' '}
-                      {activeProject.address}
-                      {activeProject.neighborhood
-                        ? ` — ${activeProject.neighborhood}`
-                        : ''}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-sky-50 text-sky-800 border border-sky-200">
-                      {activeProject.channel}
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-sky-100 text-sky-800">
+                      {selectedProject.status}
                     </span>
-                    <button
-                      onClick={() => setConfirmDeleteId(activeProject.id)}
-                      className="text-xs font-bold px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer"
-                      title="Excluir esta obra"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Excluir Obra
-                    </button>
                   </div>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {selectedProject.client} • {selectedProject.neighborhood || 'Sem bairro'}
+                  </p>
                 </div>
 
-                {/* BARRA DE 8 ABAS */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pt-5 mt-4 border-t border-slate-100 pb-1">
-                  {TABS.map((t) => {
-                    const Icon = t.icon;
-                    const active = activeTab === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        onClick={() => setActiveTab(t.id)}
-                        className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer ${
-                          active
-                            ? 'bg-slate-900 text-white shadow-sm'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                        {t.label}
-                      </button>
-                    );
-                  })}
+                <div className="flex items-center gap-2">
+                  <span className="hidden sm:inline text-[10px] font-bold px-2 py-1 rounded bg-slate-100 text-slate-600">
+                    {selectedProject.channel || 'Direto'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(selectedProject)}
+                    className="px-2.5 py-1 rounded bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 text-[11px] font-bold flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Excluir Obra
+                  </button>
                 </div>
               </div>
 
+              {/* NAVEGAÇÃO POR ABAS COMPACTA */}
+              <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                {TABS.map((t) => {
+                  const Icon = t.icon;
+                  const active = activeTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setActiveTab(t.id)}
+                      className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-bold whitespace-nowrap border transition ${
+                        active
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               {/* CONTEÚDO DA ABA ATIVA */}
-              {activeTab === 'registro' && (
-                <TabRegistro
-                  project={activeProject}
-                  onUpdate={updateProject}
-                  onPreviewFile={setPreviewFile}
+              {activeTab === 'onepage' && (
+                <TabOnePage
+                  project={selectedProject}
+                  updateProject={updateSelectedProject}
+                  onNavigate={setActiveTab}
                 />
+              )}
+              {activeTab === 'cadastro' && (
+                <TabDadosCadastrais project={selectedProject} updateProject={updateSelectedProject} />
               )}
               {activeTab === 'venda' && (
-                <TabVenda project={activeProject} onUpdate={updateProject} />
+                <TabVenda project={selectedProject} updateProject={updateSelectedProject} />
               )}
-              {activeTab === 'operacoes' && (
-                <TabOperacoes
-                  project={activeProject}
-                  onUpdate={updateProject}
-                  onPreviewFile={setPreviewFile}
-                />
+              {activeTab === 'mao_de_obra' && (
+                <TabMaoDeObra project={selectedProject} updateProject={updateSelectedProject} />
               )}
               {activeTab === 'materiais' && (
-                <TabMateriais
-                  project={activeProject}
-                  currentUser={currentUser}
-                  geminiKey={geminiKey}
-                  setGeminiKey={setGeminiKey}
-                  onUpdate={updateProject}
-                  showToast={showToast}
-                />
-              )}
-              {activeTab === 'maoDeObra' && (
-                <TabMaoDeObra
-                  project={activeProject}
-                  onUpdate={updateProject}
+                <TabItemsList
+                  project={selectedProject}
+                  updateProject={updateSelectedProject}
+                  fieldKey="materials"
+                  title="Controle de Materiais"
                 />
               )}
               {activeTab === 'equipamentos' && (
-                <TabEquipamentos
-                  project={activeProject}
-                  onUpdate={updateProject}
+                <TabItemsList
+                  project={selectedProject}
+                  updateProject={updateSelectedProject}
+                  fieldKey="equipments"
+                  title="Controle de Equipamentos"
                 />
               )}
               {activeTab === 'checklists' && (
                 <TabChecklists
-                  project={activeProject}
-                  onUpdate={updateProject}
+                  project={selectedProject}
+                  updateProject={updateSelectedProject}
+                  activeUser={activeUser}
                 />
               )}
-              {activeTab === 'relatorios' && (
-                <TabRelatorios project={activeProject} />
+              {activeTab === 'contabilidade' && (
+                <TabContabilidade project={selectedProject} updateProject={updateSelectedProject} />
               )}
+              {activeTab === 'dre' && <TabDRE project={selectedProject} />}
             </div>
           )}
         </main>
       </div>
 
-      {/* TOAST */}
-      {toast && (
-        <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs sm:text-sm font-bold px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{toast}</span>
-        </div>
-      )}
-
-      {/* MODAL NOVA OBRA */}
-      {isNewModalOpen && (
-        <NewProjectModal
-          onClose={() => setIsNewModalOpen(false)}
-          onSave={handleCreateProject}
-        />
-      )}
-
-      {/* MODAL CONEXÃO SUPABASE */}
-      {isSupabaseModalOpen && (
-        <SupabaseConfigModal
-          config={supabaseConfig}
-          isConnected={isSupabaseConnected}
-          localProjects={projects}
-          currentUser={currentUser}
-          onClose={() => setIsSupabaseModalOpen(false)}
-          onConnected={(newCfg, cloudProjects) => {
-            setSupabaseConfig(newCfg);
-            localStorage.setItem(
-              'lazertec_supabase_config',
-              JSON.stringify(newCfg)
-            );
-            setIsSupabaseConnected(true);
-            setSyncState('saved');
-            if (cloudProjects && cloudProjects.length > 0) {
-              setProjects(cloudProjects);
-            }
-            showToast('Conectado ao Supabase com sucesso!');
-          }}
-          onSyncNow={() => syncFromCloud(supabaseConfig, false)}
-          showToast={showToast}
-        />
-      )}
-
-      {/* MODAL PREVIEW ARQUIVO / FOTO */}
-      {previewFile && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-3xl w-full overflow-hidden shadow-2xl">
-            <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between">
-              <span className="font-bold text-sm truncate">
-                {previewFile.name}
-              </span>
-              <button
-                onClick={() => setPreviewFile(null)}
-                className="text-slate-400 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
+      {/* ====================================================================
+          MODAL: NOVA OBRA
+          ==================================================================== */}
+      {showNewModal && (
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-3">
+          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-sm p-4 space-y-3 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900">Cadastrar Nova Obra</h3>
+              <button type="button" onClick={() => setShowNewModal(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 flex flex-col items-center justify-center bg-slate-100 min-h-[300px] max-h-[75vh] overflow-auto">
-              {previewFile.dataUrl && previewFile.type?.startsWith('image/') ? (
-                <img
-                  src={previewFile.dataUrl}
-                  alt={previewFile.name}
-                  className="max-w-full max-h-[65vh] rounded-xl shadow"
-                />
-              ) : previewFile.dataUrl &&
-                previewFile.type === 'application/pdf' ? (
-                <iframe
-                  src={previewFile.dataUrl}
-                  title={previewFile.name}
-                  className="w-full h-[60vh] rounded-xl border border-slate-300 bg-white"
-                />
-              ) : (
-                <div className="text-center space-y-3 py-8">
-                  <FileText className="w-12 h-12 text-slate-400 mx-auto" />
-                  <p className="text-sm font-bold text-slate-700">
-                    {previewFile.name}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    Arquivo de demonstração ou sem visualização direta no
-                    navegador.
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL CONFIRMAR EXCLUSÃO */}
-      {confirmDeleteId && (
-        <div className="fixed inset-0 bg-slate-950/70 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
-            <div className="flex items-center gap-2 text-rose-600 font-black">
-              <AlertTriangle className="w-5 h-5" /> Excluir Obra?
-            </div>
-            <p className="text-sm text-slate-600">
-              Tem certeza que deseja excluir{' '}
-              <strong className="text-slate-900">
-                {projects.find((p) => p.id === confirmDeleteId)?.nickname ||
-                  'esta obra'}
-              </strong>
-              ? Esta ação removerá permanentemente todos os registros localmente
-              {isSupabaseConnected ? ' e no banco Supabase.' : '.'}
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setConfirmDeleteId(null)}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={() => handleDeleteProject(confirmDeleteId)}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer"
-              >
-                Sim, Excluir
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL CONFIRMAR RESET DEMO */}
-      {confirmReset && (
-        <div className="fixed inset-0 bg-slate-950/70 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
-            <h3 className="font-black text-slate-900">
-              Restaurar dados de demonstração?
-            </h3>
-            <p className="text-xs text-slate-600">
-              Isso substituirá os dados locais pelos exemplos iniciais da
-              Construtora Lazertec.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                onClick={() => setConfirmReset(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleResetDemo}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white cursor-pointer"
-              >
-                Restaurar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ============================================================================
-// ABA 1: REGISTRO DA OBRA
-// ============================================================================
-
-function TabRegistro({ project, onUpdate, onPreviewFile }) {
-  const sched = calcScheduleMetrics(project.startDate, project.expectedEndDate);
-
-  const handleField = (field, value) => {
-    onUpdate((p) => ({ ...p, [field]: value }));
-  };
-
-  const handleContractorValue = (contractor, val) => {
-    onUpdate((p) => ({
-      ...p,
-      negotiatedContractors: {
-        ...(p.negotiatedContractors || {}),
-        [contractor]: Number(val) || 0,
-      },
-    }));
-  };
-
-  const handleUploadDoc = async (e, listKey) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const dataUrl = await fileToBase64(file);
-    const newDoc = {
-      id: uid('doc'),
-      name: file.name,
-      date: todayISO(),
-      type: file.type,
-      size: `${(file.size / 1024 / 1024).toFixed(2)} MB`,
-      dataUrl,
-    };
-    onUpdate(
-      (p) => ({ ...p, [listKey]: [newDoc, ...(p[listKey] || [])] }),
-      `Arquivo "${file.name}" anexado!`
-    );
-    e.target.value = '';
-  };
-
-  const handleRemoveDoc = (listKey, docId) => {
-    onUpdate(
-      (p) => ({
-        ...p,
-        [listKey]: (p[listKey] || []).filter((d) => d.id !== docId),
-      }),
-      'Anexo removido.'
-    );
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* DADOS CADASTRAIS E PRAZO */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-          <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-sky-600" /> Dados Cadastrais da
-            Obra
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <InputField
-              label="Nome do Cliente"
-              value={project.clientName}
-              onChange={(v) => handleField('clientName', v)}
-            />
-            <InputField
-              label="Apelido da Obra"
-              value={project.nickname}
-              onChange={(v) => handleField('nickname', v)}
-            />
-            <InputField
-              label="Endereço"
-              value={project.address}
-              onChange={(v) => handleField('address', v)}
-            />
-            <InputField
-              label="Bairro / Condomínio"
-              value={project.neighborhood}
-              onChange={(v) => handleField('neighborhood', v)}
-            />
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                Canal Comercial
-              </label>
-              <select
-                value={project.channel}
-                onChange={(e) => handleField('channel', e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold"
-              >
-                {CHANNELS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <InputField
-              label="Arquiteto / Construtora Parceira"
-              value={project.partnerName || ''}
-              onChange={(v) => handleField('partnerName', v)}
-            />
-          </div>
-        </div>
-
-        {/* CARD PRAZO AUTOMÁTICO */}
-        <div className="bg-slate-900 text-white rounded-2xl p-5 flex flex-col justify-between gap-4">
-          <div>
-            <h3 className="font-black text-base flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-sky-400" /> Controle de Prazo
-            </h3>
-            <div className="grid grid-cols-2 gap-3 mt-4">
+            <form onSubmit={handleCreateProject} className="space-y-2.5">
               <div>
-                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                  Data de Início
-                </label>
+                <label className="text-[11px] font-bold text-slate-600">Apelido da Obra *</label>
                 <input
-                  type="date"
-                  value={project.startDate || ''}
-                  onChange={(e) => handleField('startDate', e.target.value)}
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-bold text-white"
+                  type="text"
+                  required
+                  placeholder="Ex: Residência Tamboré 5"
+                  value={newForm.nickname}
+                  onChange={(e) => setNewForm({ ...newForm, nickname: e.target.value })}
+                  className="w-full text-xs border border-slate-200 rounded px-2.5 py-2 mt-0.5"
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                  Previsão Término
-                </label>
+                <label className="text-[11px] font-bold text-slate-600">Nome do Cliente</label>
                 <input
-                  type="date"
-                  value={project.expectedEndDate || ''}
-                  onChange={(e) =>
-                    handleField('expectedEndDate', e.target.value)
-                  }
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-bold text-white"
+                  type="text"
+                  placeholder="Ex: João Silva"
+                  value={newForm.client}
+                  onChange={(e) => setNewForm({ ...newForm, client: e.target.value })}
+                  className="w-full text-xs border border-slate-200 rounded px-2.5 py-2 mt-0.5"
                 />
               </div>
-            </div>
-          </div>
-
-          <div className="bg-slate-800/80 rounded-xl p-4 space-y-2.5 border border-slate-700">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-400">
-                Dias de Obra (até hoje)
-              </span>
-              <span className="text-xl font-black text-sky-400">
-                {sched.daysElapsed} dias
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400">% Prazo Completado</span>
-              <span className="font-black text-white">
-                {sched.percentComplete}%
-              </span>
-            </div>
-            <div className="h-2.5 bg-slate-700 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full ${
-                  sched.isOverdue ? 'bg-rose-500' : 'bg-sky-400'
-                }`}
-                style={{ width: `${sched.percentComplete}%` }}
-              />
-            </div>
-            {sched.isOverdue && (
-              <p className="text-[11px] font-bold text-rose-400">
-                Prazo previsto ultrapassado ({sched.totalDays} dias planejados).
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* VALOR NEGOCIADO POR EMPREITEIRO */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5">
-        <h3 className="font-black text-base text-slate-900 mb-1">
-          Valor Negociado por Empreiteiro (Orçamento Mão de Obra)
-        </h3>
-        <p className="text-xs text-slate-500 mb-4">
-          Esses valores alimentam automaticamente o comparativo % Pago x
-          Planejado na aba Mão de Obra.
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {CONTRACTORS.map((c) => (
-            <div
-              key={c}
-              className="bg-slate-50 p-4 rounded-xl border border-slate-200"
-            >
-              <label className="block text-xs font-extrabold uppercase text-slate-600 mb-1.5">
-                Empreiteiro — {c} (R$)
-              </label>
-              <input
-                type="number"
-                value={project.negotiatedContractors?.[c] ?? 0}
-                onChange={(e) => handleContractorValue(c, e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-base font-black text-slate-900"
-              />
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ANEXO DE CONTRATOS E PROJETOS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <DocumentUploadCard
-          title="Anexo do Contrato"
-          docs={project.contracts || []}
-          onUpload={(e) => handleUploadDoc(e, 'contracts')}
-          onRemove={(id) => handleRemoveDoc('contracts', id)}
-          onPreview={onPreviewFile}
-        />
-        <DocumentUploadCard
-          title="Anexo dos Projetos (Arquitetônico / Estrutural / Hidráulico)"
-          docs={project.blueprints || []}
-          onUpload={(e) => handleUploadDoc(e, 'blueprints')}
-          onRemove={(id) => handleRemoveDoc('blueprints', id)}
-          onPreview={onPreviewFile}
-        />
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// ABA 2: VENDA & RECEBIMENTOS
-// ============================================================================
-
-function TabVenda({ project, onUpdate }) {
-  const [date, setDate] = useState(todayISO());
-  const [amount, setAmount] = useState('');
-  const [description, setDescription] = useState('');
-
-  const sale = Number(project.grossSaleValue) || 0;
-  const taxRate = Number(project.taxRate) || 0;
-  const taxValue = (sale * taxRate) / 100;
-  const netValue = sale - taxValue;
-
-  const totalReceived = (project.receipts || []).reduce(
-    (acc, r) => acc + (Number(r.amount) || 0),
-    0
-  );
-  const remaining = Math.max(0, sale - totalReceived);
-  const pctReceived =
-    sale > 0 ? Math.min(100, Math.round((totalReceived / sale) * 100)) : 0;
-  const pctRemaining = Math.max(0, 100 - pctReceived);
-
-  const handleAddReceipt = (e) => {
-    e.preventDefault();
-    const val = Number(amount);
-    if (!val || val <= 0) return;
-    const item = {
-      id: uid('rec'),
-      date,
-      amount: val,
-      description: description.trim() || 'Parcela / Medição recebida',
-    };
-    onUpdate(
-      (p) => ({ ...p, receipts: [item, ...(p.receipts || [])] }),
-      'Recebimento registrado!'
-    );
-    setAmount('');
-    setDescription('');
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* VALORES PRINCIPAIS */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-            Valor Obra Bruto (R$)
-          </label>
-          <input
-            type="number"
-            value={project.grossWorkValue ?? 0}
-            onChange={(e) =>
-              onUpdate((p) => ({
-                ...p,
-                grossWorkValue: Number(e.target.value) || 0,
-              }))
-            }
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-lg font-black text-slate-900"
-          />
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-            Valor de Venda Bruto (R$)
-          </label>
-          <input
-            type="number"
-            value={project.grossSaleValue ?? 0}
-            onChange={(e) =>
-              onUpdate((p) => ({
-                ...p,
-                grossSaleValue: Number(e.target.value) || 0,
-              }))
-            }
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-lg font-black text-sky-700"
-          />
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200 p-4">
-          <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-            Impostos (%) — {formatBRL(taxValue)}
-          </label>
-          <input
-            type="number"
-            step="0.1"
-            value={project.taxRate ?? 0}
-            onChange={(e) =>
-              onUpdate((p) => ({ ...p, taxRate: Number(e.target.value) || 0 }))
-            }
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-lg font-black text-rose-700"
-          />
-        </div>
-
-        <div className="bg-slate-900 text-white rounded-2xl p-4 flex flex-col justify-center">
-          <span className="text-[11px] font-bold uppercase text-sky-400">
-            Valor Líquido (Pós-Impostos)
-          </span>
-          <span className="text-2xl font-black mt-1">
-            {formatBRL(netValue)}
-          </span>
-        </div>
-      </div>
-
-      {/* BARRA RECEBIDO X FALTA RECEBER */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-xs font-bold uppercase text-slate-500">
-              Recebido até agora
-            </p>
-            <p className="text-xl font-black text-emerald-700">
-              {formatBRL(totalReceived)}{' '}
-              <span className="text-sm font-bold">({pctReceived}%)</span>
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-xs font-bold uppercase text-slate-500">
-              Falta Receber
-            </p>
-            <p className="text-xl font-black text-amber-700">
-              {formatBRL(remaining)}{' '}
-              <span className="text-sm font-bold">({pctRemaining}%)</span>
-            </p>
-          </div>
-        </div>
-        <div className="h-3.5 bg-amber-100 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-emerald-500 rounded-full transition-all"
-            style={{ width: `${pctReceived}%` }}
-          />
-        </div>
-      </div>
-
-      {/* FORMULÁRIO + HISTÓRICO DE RECEBIMENTOS */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5">
-        <h3 className="font-black text-base text-slate-900">
-          Incluir Valor Recebido por Data
-        </h3>
-        <form
-          onSubmit={handleAddReceipt}
-          className="grid grid-cols-1 sm:grid-cols-4 gap-3"
-        >
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            required
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold"
-          />
-          <input
-            type="number"
-            placeholder="Valor (R$)"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            required
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold"
-          />
-          <input
-            type="text"
-            placeholder="Descrição (ex: Medição concretagem)"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            className="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl px-4 py-2 flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Lançar Recebimento
-          </button>
-        </form>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                <th className="py-2 pr-3">Data</th>
-                <th className="py-2 px-3">Descrição</th>
-                <th className="py-2 px-3 text-right">Valor Recebido</th>
-                <th className="py-2 pl-3 text-right">Ação</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {(project.receipts || []).map((r) => (
-                <tr key={r.id}>
-                  <td className="py-2.5 pr-3 font-bold text-slate-700">
-                    {formatDateBR(r.date)}
-                  </td>
-                  <td className="py-2.5 px-3 text-slate-600">
-                    {r.description}
-                  </td>
-                  <td className="py-2.5 px-3 text-right font-black text-emerald-700">
-                    {formatBRL(r.amount)}
-                  </td>
-                  <td className="py-2.5 pl-3 text-right">
-                    <button
-                      onClick={() =>
-                        onUpdate(
-                          (p) => ({
-                            ...p,
-                            receipts: (p.receipts || []).filter(
-                              (x) => x.id !== r.id
-                            ),
-                          }),
-                          'Recebimento removido.'
-                        )
-                      }
-                      className="text-rose-500 hover:text-rose-700 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {(!project.receipts || project.receipts.length === 0) && (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="py-6 text-center text-xs text-slate-400"
-                  >
-                    Nenhum recebimento lançado ainda.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// ABA 3: OPERAÇÕES (STATUS POR DATA, CLIMA, FOTOS POR VISITA)
-// ============================================================================
-
-function TabOperacoes({ project, onUpdate, onPreviewFile }) {
-  const [statusDate, setStatusDate] = useState(todayISO());
-  const [stage, setStage] = useState(WORK_STAGES[0]);
-  const [statusNote, setStatusNote] = useState('');
-
-  const [weatherDate, setWeatherDate] = useState(todayISO());
-  const [weatherCond, setWeatherCond] = useState('Sol');
-  const [weatherNote, setWeatherNote] = useState('');
-
-  const [photoDate, setPhotoDate] = useState(todayISO());
-  const [photoCaption, setPhotoCaption] = useState('');
-
-  const handleAddStatus = (e) => {
-    e.preventDefault();
-    const item = {
-      id: uid('st'),
-      date: statusDate,
-      stage,
-      note: statusNote.trim(),
-    };
-    onUpdate(
-      (p) => ({ ...p, statusLogs: [item, ...(p.statusLogs || [])] }),
-      `Status atualizado para "${stage}".`
-    );
-    setStatusNote('');
-  };
-
-  const handleAddWeather = (e) => {
-    e.preventDefault();
-    const item = {
-      id: uid('w'),
-      date: weatherDate,
-      condition: weatherCond,
-      note: weatherNote.trim(),
-    };
-    onUpdate(
-      (p) => ({ ...p, weatherLogs: [item, ...(p.weatherLogs || [])] }),
-      'Registro de clima adicionado!'
-    );
-    setWeatherNote('');
-  };
-
-  const handleAddPhoto = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const dataUrl = await fileToBase64(file);
-    const item = {
-      id: uid('ph'),
-      date: photoDate,
-      caption: photoCaption.trim() || file.name,
-      name: file.name,
-      type: file.type,
-      dataUrl,
-    };
-    onUpdate(
-      (p) => ({ ...p, visitPhotos: [item, ...(p.visitPhotos || [])] }),
-      'Foto de visita registrada!'
-    );
-    setPhotoCaption('');
-    e.target.value = '';
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* STATUS DA OBRA POR DATA */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-          <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
-            <Layers className="w-4 h-4 text-sky-600" /> Status da Obra por Data
-          </h3>
-          <form onSubmit={handleAddStatus} className="space-y-3">
-            <div className="grid grid-cols-2 gap-2.5">
-              <input
-                type="date"
-                value={statusDate}
-                onChange={(e) => setStatusDate(e.target.value)}
-                required
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
-              />
-              <select
-                value={stage}
-                onChange={(e) => setStage(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
-              >
-                {WORK_STAGES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Observação técnica da etapa..."
-                value={statusNote}
-                onChange={(e) => setStatusNote(e.target.value)}
-                className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs"
-              />
-              <button
-                type="submit"
-                className="bg-slate-900 hover:bg-sky-600 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
-              >
-                Registrar
-              </button>
-            </div>
-          </form>
-
-          <div className="space-y-2 max-h-64 overflow-y-auto pt-2">
-            {[...(project.statusLogs || [])]
-              .sort((a, b) => (b.date > a.date ? 1 : -1))
-              .map((s) => (
-                <div
-                  key={s.id}
-                  className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-2"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-black text-sky-700">
-                        {formatDateBR(s.date)}
-                      </span>
-                      <span className="text-xs font-extrabold text-slate-900">
-                        {s.stage}
-                      </span>
-                    </div>
-                    {s.note && (
-                      <p className="text-xs text-slate-500 mt-1">{s.note}</p>
-                    )}
-                  </div>
-                  <button
-                    onClick={() =>
-                      onUpdate((p) => ({
-                        ...p,
-                        statusLogs: (p.statusLogs || []).filter(
-                          (x) => x.id !== s.id
-                        ),
-                      }))
-                    }
-                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-          </div>
-        </div>
-
-        {/* REGISTRO DE CLIMA POR DATA */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-          <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
-            <Sun className="w-4 h-4 text-amber-500" /> Registro de Clima (Chuva
-            / Sol)
-          </h3>
-          <form onSubmit={handleAddWeather} className="space-y-3">
-            <div className="grid grid-cols-2 gap-2.5">
-              <input
-                type="date"
-                value={weatherDate}
-                onChange={(e) => setWeatherDate(e.target.value)}
-                required
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
-              />
-              <select
-                value={weatherCond}
-                onChange={(e) => setWeatherCond(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
-              >
-                {WEATHER_OPTIONS.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Impacto no cronograma / observação..."
-                value={weatherNote}
-                onChange={(e) => setWeatherNote(e.target.value)}
-                className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs"
-              />
-              <button
-                type="submit"
-                className="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
-              >
-                Salvar
-              </button>
-            </div>
-          </form>
-
-          <div className="space-y-2 max-h-64 overflow-y-auto pt-2">
-            {[...(project.weatherLogs || [])]
-              .sort((a, b) => (b.date > a.date ? 1 : -1))
-              .map((w) => {
-                const badge =
-                  WEATHER_OPTIONS.find((opt) => opt.id === w.condition)
-                    ?.color || 'bg-slate-100 text-slate-700';
-                return (
-                  <div
-                    key={w.id}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-2"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-black text-slate-700">
-                          {formatDateBR(w.date)}
-                        </span>
-                        <span
-                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${badge}`}
-                        >
-                          {w.condition === 'Sol' && '☀️ Sol'}
-                          {w.condition === 'Chuva' && '🌧️ Chuva'}
-                          {w.condition === 'Nublado' && '⛅ Nublado'}
-                        </span>
-                      </div>
-                      {w.note && (
-                        <p className="text-xs text-slate-500 mt-1">{w.note}</p>
-                      )}
-                    </div>
-                    <button
-                      onClick={() =>
-                        onUpdate((p) => ({
-                          ...p,
-                          weatherLogs: (p.weatherLogs || []).filter(
-                            (x) => x.id !== w.id
-                          ),
-                        }))
-                      }
-                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                );
-              })}
-          </div>
-        </div>
-      </div>
-
-      {/* FOTOS POR VISITA COM DATA */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
-            <Camera className="w-4 h-4 text-sky-600" /> Fotos por Visita Técnica
-          </h3>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="date"
-              value={photoDate}
-              onChange={(e) => setPhotoDate(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
-            />
-            <input
-              type="text"
-              placeholder="Legenda da visita..."
-              value={photoCaption}
-              onChange={(e) => setPhotoCaption(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs"
-            />
-            <label className="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer">
-              <Upload className="w-3.5 h-3.5" /> Anexar Foto
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleAddPhoto}
-                className="hidden"
-              />
-            </label>
-          </div>
-        </div>
-
-        {(project.visitPhotos || []).length === 0 ? (
-          <div className="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-xs text-slate-500">
-            Nenhuma foto de visita anexada ainda. Selecione a data, digite uma
-            legenda e clique em Anexar Foto.
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-            {(project.visitPhotos || []).map((ph) => (
-              <div
-                key={ph.id}
-                className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col"
-              >
-                <div
-                  onClick={() => onPreviewFile(ph)}
-                  className="aspect-video bg-slate-200 cursor-pointer overflow-hidden"
-                >
-                  <img
-                    src={ph.dataUrl}
-                    alt={ph.caption}
-                    className="w-full h-full object-cover hover:scale-105 transition-transform"
-                  />
-                </div>
-                <div className="p-2.5 flex items-start justify-between gap-1">
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-black text-sky-700">
-                      {formatDateBR(ph.date)}
-                    </p>
-                    <p className="text-xs font-semibold text-slate-700 truncate">
-                      {ph.caption}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() =>
-                      onUpdate((p) => ({
-                        ...p,
-                        visitPhotos: (p.visitPhotos || []).filter(
-                          (x) => x.id !== ph.id
-                        ),
-                      }))
-                    }
-                    className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// ABA 4: MATERIAIS (TABELA + ÁUDIO IA SOLICITAÇÃO + FOTO NF IA)
-// ============================================================================
-
-function TabMateriais({
-  project,
-  currentUser,
-  geminiKey,
-  setGeminiKey,
-  onUpdate,
-  showToast,
-}) {
-  const [date, setDate] = useState(todayISO());
-  const [supplier, setSupplier] = useState('');
-  const [item, setItem] = useState('');
-  const [quantity, setQuantity] = useState('1');
-  const [unit, setUnit] = useState('un');
-  const [unitPrice, setUnitPrice] = useState('');
-  const [status, setStatus] = useState('Solicitado');
-
-  // IA Áudio / Solicitação
-  const [isRecording, setIsRecording] = useState(false);
-  const [audioProcessing, setAudioProcessing] = useState(false);
-  const [manualVoiceText, setManualVoiceText] = useState('');
-  const [aiShoppingList, setAiShoppingList] = useState([]);
-  const [showKeyInput, setShowKeyInput] = useState(false);
-  const mediaRecorderRef = useRef(null);
-  const audioChunksRef = useRef([]);
-
-  // IA Nota Fiscal por Foto
-  const [nfProcessing, setNfProcessing] = useState(false);
-
-  const totalMaterials = (project.materials || []).reduce(
-    (acc, m) => acc + (Number(m.quantity) || 0) * (Number(m.unitPrice) || 0),
-    0
-  );
-
-  const handleAddMaterial = (e) => {
-    e.preventDefault();
-    if (!item.trim()) return;
-    const newMat = {
-      id: uid('mat'),
-      date,
-      supplier: supplier.trim() || 'A definir',
-      item: item.trim(),
-      quantity: Number(quantity) || 1,
-      unit: unit.trim() || 'un',
-      unitPrice: Number(unitPrice) || 0,
-      status,
-      user: currentUser,
-    };
-    onUpdate(
-      (p) => ({ ...p, materials: [newMat, ...(p.materials || [])] }),
-      'Material adicionado à tabela!'
-    );
-    setItem('');
-    setQuantity('1');
-    setUnitPrice('');
-  };
-
-  const handleChangeStatus = (matId, newStatus) => {
-    onUpdate((p) => ({
-      ...p,
-      materials: (p.materials || []).map((m) =>
-        m.id === matId ? { ...m, status: newStatus, user: currentUser } : m
-      ),
-    }));
-  };
-
-  // Gravação de Áudio
-  const startRecording = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
-      audioChunksRef.current = [];
-      mr.ondataavailable = (ev) => {
-        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
-      };
-      mr.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        await processAudioWithAI(blob);
-      };
-      mr.start();
-      mediaRecorderRef.current = mr;
-      setIsRecording(true);
-    } catch {
-      showToast(
-        'Microfone não disponível. Digite o pedido no campo de texto abaixo.'
-      );
-    }
-  };
-
-  const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-    }
-  };
-
-  const processAudioWithAI = async (blob) => {
-    setAudioProcessing(true);
-    try {
-      if (geminiKey.trim()) {
-        const dataUrl = await fileToBase64(blob);
-        const base64Data = dataUrl.split(',')[1];
-        const parsed = await callGeminiMultimodal({
-          apiKey: geminiKey,
-          mimeType: 'audio/webm',
-          base64Data,
-          prompt: `Você é um assistente de engenharia de obras de piscinas em concreto armado. Transcreva o pedido de materiais deste áudio e retorne um JSON estrito no formato: {"items": [{"item": "string", "quantity": number, "unit": "string", "deliveryDate": "YYYY-MM-DD"}]}. Se a data não for mencionada, use ${todayISO()}.`,
-        });
-        setAiShoppingList(parsed.items || []);
-        showToast('Lista de compras gerada pela IA a partir do áudio!');
-      } else {
-        // Fallback inteligente de demonstração sem chave API
-        setAiShoppingList([
-          {
-            item: 'Cimento CP-II 50kg',
-            quantity: 25,
-            unit: 'sc',
-            deliveryDate: todayISO(),
-          },
-          {
-            item: 'Areia Média Lavada',
-            quantity: 4,
-            unit: 'm³',
-            deliveryDate: todayISO(),
-          },
-          {
-            item: 'Argamassa Polimérica Impermeabilizante 18kg',
-            quantity: 8,
-            unit: 'cx',
-            deliveryDate: todayISO(),
-          },
-        ]);
-        showToast('Modo demonstração (sem Gemini Key): lista exemplo gerada!');
-      }
-    } catch (err) {
-      showToast(`Erro na IA de áudio: ${err.message}`);
-    } finally {
-      setAudioProcessing(false);
-    }
-  };
-
-  const processTextRequestWithAI = async () => {
-    if (!manualVoiceText.trim()) return;
-    setAudioProcessing(true);
-    try {
-      if (geminiKey.trim()) {
-        const parsed = await callGeminiMultimodal({
-          apiKey: geminiKey,
-          prompt: `Extraia os materiais solicitados do texto abaixo para uma obra de piscina e retorne JSON estrito: {"items": [{"item": "string", "quantity": number, "unit": "string", "deliveryDate": "YYYY-MM-DD"}]}. Data padrão: ${todayISO()}. Texto: "${manualVoiceText}"`,
-        });
-        setAiShoppingList(parsed.items || []);
-        showToast('Lista estruturada pela IA!');
-      } else {
-        const lines = manualVoiceText
-          .split(/[,;\n]+/)
-          .map((l) => l.trim())
-          .filter(Boolean);
-        const generated = lines.map((line) => {
-          const match = line.match(/^(\d+)\s*(.*)/);
-          return {
-            item: match ? match[2] || line : line,
-            quantity: match ? Number(match[1]) : 1,
-            unit: 'un',
-            deliveryDate: todayISO(),
-          };
-        });
-        setAiShoppingList(generated);
-        showToast('Lista estruturada com sucesso!');
-      }
-      setManualVoiceText('');
-    } catch (err) {
-      showToast(`Erro ao estruturar pedido: ${err.message}`);
-    } finally {
-      setAudioProcessing(false);
-    }
-  };
-
-  const handleSendToBuyer = () => {
-    if (aiShoppingList.length === 0) return;
-    const reportText =
-      `SOLICITAÇÃO DE ORÇAMENTO / COMPRA — LAZERTEC\n` +
-      `Obra: ${project.nickname} (${project.neighborhood})\n` +
-      `Solicitante: ${currentUser}\n` +
-      `Data: ${formatDateBR(todayISO())}\n\n` +
-      aiShoppingList
-        .map(
-          (i, idx) =>
-            `${idx + 1}. ${i.item} — Qtd: ${i.quantity} ${
-              i.unit || 'un'
-            } | Entrega: ${formatDateBR(i.deliveryDate)}`
-        )
-        .join('\n');
-
-    navigator.clipboard?.writeText(reportText);
-
-    const newMaterials = aiShoppingList.map((i) => ({
-      id: uid('mat'),
-      date: todayISO(),
-      supplier: 'Em cotação (Comprador)',
-      item: i.item,
-      quantity: Number(i.quantity) || 1,
-      unit: i.unit || 'un',
-      unitPrice: 0,
-      status: 'Solicitado',
-      user: currentUser,
-      deliveryDate: i.deliveryDate || todayISO(),
-    }));
-
-    onUpdate(
-      (p) => ({
-        ...p,
-        materials: [...newMaterials, ...(p.materials || [])],
-      }),
-      'Relatório copiado para enviar ao Comprador e itens adicionados como "Solicitado"!'
-    );
-    setAiShoppingList([]);
-  };
-
-  // Anexo de Nota Fiscal por Foto (IA)
-  const handleUploadNFPhoto = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setNfProcessing(true);
-    try {
-      const dataUrl = await fileToBase64(file);
-      const base64Data = dataUrl.split(',')[1];
-      let extractedItems = [];
-      let supplierName = 'Fornecedor NF';
-
-      if (geminiKey.trim()) {
-        const parsed = await callGeminiMultimodal({
-          apiKey: geminiKey,
-          mimeType: file.type || 'image/jpeg',
-          base64Data,
-          prompt: `Analise esta imagem de Nota Fiscal / Cupom de materiais de construção e retorne JSON estrito: {"supplier": "string", "date": "YYYY-MM-DD", "items": [{"item": "string", "quantity": number, "unit": "string", "unitPrice": number}]}.`,
-        });
-        supplierName = parsed.supplier || 'Fornecedor NF';
-        extractedItems = (parsed.items || []).map((it) => ({
-          id: uid('mat'),
-          date: parsed.date || todayISO(),
-          supplier: supplierName,
-          item: it.item,
-          quantity: Number(it.quantity) || 1,
-          unit: it.unit || 'un',
-          unitPrice: Number(it.unitPrice) || 0,
-          status: 'Solicitado',
-          user: currentUser,
-        }));
-      } else {
-        extractedItems = [
-          {
-            id: uid('mat'),
-            date: todayISO(),
-            supplier: `NF Anexada (${file.name})`,
-            item: 'Itens extraídos da NF (configure a Gemini Key para leitura automática)',
-            quantity: 1,
-            unit: 'lote',
-            unitPrice: 0,
-            status: 'Solicitado',
-            user: currentUser,
-          },
-        ];
-      }
-
-      if (extractedItems.length > 0) {
-        onUpdate(
-          (p) => ({
-            ...p,
-            materials: [...extractedItems, ...(p.materials || [])],
-          }),
-          `${extractedItems.length} item(ns) da Nota Fiscal adicionado(s) com status "Solicitado"!`
-        );
-      }
-    } catch (err) {
-      showToast(`Erro ao ler NF com IA: ${err.message}`);
-    } finally {
-      setNfProcessing(false);
-      e.target.value = '';
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* PAINEL IA: ÁUDIO PARA COMPRAS + FOTO DE NOTA FISCAL */}
-      <div className="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-2xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="font-black text-base flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-sky-400" /> Assistente IA de
-              Materiais & Compras
-            </h3>
-            <p className="text-xs text-slate-400">
-              Grave um áudio para gerar lista de compras ao Comprador ou anexe
-              foto da Nota Fiscal
-            </p>
-          </div>
-          <button
-            onClick={() => setShowKeyInput((v) => !v)}
-            className="text-xs font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-xl flex items-center gap-1.5 text-sky-300 cursor-pointer"
-          >
-            <KeyRound className="w-3.5 h-3.5" />
-            {geminiKey ? 'Gemini Key Ativa' : 'Configurar Gemini Key'}
-          </button>
-        </div>
-
-        {showKeyInput && (
-          <div className="bg-slate-950/70 p-3 rounded-xl border border-slate-700 flex flex-col sm:flex-row gap-2">
-            <input
-              type="password"
-              placeholder="Cole sua Google Gemini API Key (opcional para leitura real de áudio/NF)"
-              value={geminiKey}
-              onChange={(e) => setGeminiKey(e.target.value)}
-              className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
-            />
-            <button
-              onClick={() => {
-                setShowKeyInput(false);
-                showToast('Chave Gemini salva!');
-              }}
-              className="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-4 py-2 rounded-lg cursor-pointer"
-            >
-              Salvar
-            </button>
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* SOLICITAÇÃO POR ÁUDIO */}
-          <div className="bg-slate-950/50 border border-slate-700/80 rounded-xl p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-extrabold uppercase text-sky-400">
-                1. Solicitar Material por Áudio
-              </span>
-              <button
-                onClick={isRecording ? stopRecording : startRecording}
-                disabled={audioProcessing}
-                className={`px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer transition-all ${
-                  isRecording
-                    ? 'bg-rose-600 hover:bg-rose-700 text-white animate-pulse'
-                    : 'bg-sky-600 hover:bg-sky-500 text-white'
-                }`}
-              >
-                {audioProcessing ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : isRecording ? (
-                  <MicOff className="w-4 h-4" />
-                ) : (
-                  <Mic className="w-4 h-4" />
-                )}
-                {isRecording ? 'Parar e Gerar Lista' : 'Gravar Áudio'}
-              </button>
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Ou digite rápido (ex: 30 sacos cimento, 5m areia)"
-                value={manualVoiceText}
-                onChange={(e) => setManualVoiceText(e.target.value)}
-                className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white"
-              />
-              <button
-                onClick={processTextRequestWithAI}
-                disabled={audioProcessing}
-                className="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-3 py-2 rounded-xl cursor-pointer"
-              >
-                Gerar
-              </button>
-            </div>
-          </div>
-
-          {/* ANEXO DE NOTA FISCAL POR FOTO */}
-          <div className="bg-slate-950/50 border border-slate-700/80 rounded-xl p-4 flex flex-col justify-between gap-3">
-            <div>
-              <span className="text-xs font-extrabold uppercase text-emerald-400">
-                2. Anexar Nota Fiscal por Foto (IA)
-              </span>
-              <p className="text-[11px] text-slate-400 mt-1">
-                A IA lê os itens da NF e insere automaticamente na tabela com
-                status <strong>Solicitado</strong>.
-              </p>
-            </div>
-            <label className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black px-4 py-2.5 rounded-xl flex items-center justify-center gap-2 cursor-pointer">
-              {nfProcessing ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Receipt className="w-4 h-4" />
-              )}
-              {nfProcessing
-                ? 'Lendo Nota Fiscal...'
-                : 'Fotografar / Anexar Nota Fiscal'}
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleUploadNFPhoto}
-                className="hidden"
-              />
-            </label>
-          </div>
-        </div>
-
-        {/* PRÉVIA DA LISTA GERADA PELA IA */}
-        {aiShoppingList.length > 0 && (
-          <div className="bg-white text-slate-900 rounded-xl p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="font-black text-sm">
-                Relatório de Orçamento Gerado para o Comprador
-              </h4>
-              <button
-                onClick={handleSendToBuyer}
-                className="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" /> Enviar ao Comprador & Lançar na
-                Tabela
-              </button>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left">
-                <thead>
-                  <tr className="border-b border-slate-200 text-slate-500 uppercase">
-                    <th className="py-1.5">Item</th>
-                    <th className="py-1.5">Qtd</th>
-                    <th className="py-1.5">Entrega Prevista</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {aiShoppingList.map((it, idx) => (
-                    <tr key={idx}>
-                      <td className="py-1.5 font-bold">{it.item}</td>
-                      <td className="py-1.5">
-                        {it.quantity} {it.unit || 'un'}
-                      </td>
-                      <td className="py-1.5">
-                        {formatDateBR(it.deliveryDate)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* FORMULÁRIO MANUAL + TABELA DE MATERIAIS */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-black text-base text-slate-900">
-            Tabela de Materiais da Obra
-          </h3>
-          <span className="text-sm font-black text-sky-700 bg-sky-50 px-3 py-1 rounded-xl border border-sky-200">
-            Total Materiais: {formatBRL(totalMaterials)}
-          </span>
-        </div>
-
-        <form
-          onSubmit={handleAddMaterial}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5"
-        >
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            required
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
-          />
-          <input
-            type="text"
-            placeholder="Fornecedor"
-            value={supplier}
-            onChange={(e) => setSupplier(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs"
-          />
-          <input
-            type="text"
-            placeholder="Descrição do material"
-            value={item}
-            onChange={(e) => setItem(e.target.value)}
-            required
-            className="lg:col-span-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs"
-          />
-          <div className="flex gap-1.5">
-            <input
-              type="number"
-              step="0.01"
-              placeholder="Qtd"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              className="w-1/2 bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-xs font-bold"
-            />
-            <input
-              type="text"
-              placeholder="Un"
-              value={unit}
-              onChange={(e) => setUnit(e.target.value)}
-              className="w-1/2 bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-xs"
-            />
-          </div>
-          <input
-            type="number"
-            step="0.01"
-            placeholder="Vlr Unit (R$)"
-            value={unitPrice}
-            onChange={(e) => setUnitPrice(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
-          />
-          <button
-            type="submit"
-            className="bg-slate-900 hover:bg-sky-600 text-white text-xs font-bold rounded-xl px-3 py-2 flex items-center justify-center gap-1 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Adicionar
-          </button>
-        </form>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                <th className="py-2 pr-2">Data</th>
-                <th className="py-2 px-2">Fornecedor</th>
-                <th className="py-2 px-2">Item</th>
-                <th className="py-2 px-2 text-right">Qtd</th>
-                <th className="py-2 px-2 text-right">Vlr Unit</th>
-                <th className="py-2 px-2 text-right">Total</th>
-                <th className="py-2 px-2">Status Pgto</th>
-                <th className="py-2 px-2">Usuário</th>
-                <th className="py-2 pl-2 text-right">Ação</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {(project.materials || []).map((m) => {
-                const lineTotal =
-                  (Number(m.quantity) || 0) * (Number(m.unitPrice) || 0);
-                return (
-                  <tr key={m.id} className="hover:bg-slate-50">
-                    <td className="py-2.5 pr-2 font-bold text-slate-700 whitespace-nowrap">
-                      {formatDateBR(m.date)}
-                    </td>
-                    <td className="py-2.5 px-2 text-slate-600">{m.supplier}</td>
-                    <td className="py-2.5 px-2 font-bold text-slate-900">
-                      {m.item}
-                    </td>
-                    <td className="py-2.5 px-2 text-right whitespace-nowrap">
-                      {m.quantity} {m.unit || 'un'}
-                    </td>
-                    <td className="py-2.5 px-2 text-right whitespace-nowrap">
-                      {formatBRL(m.unitPrice)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right font-black text-slate-900 whitespace-nowrap">
-                      {formatBRL(lineTotal)}
-                    </td>
-                    <td className="py-2.5 px-2">
-                      <select
-                        value={m.status}
-                        onChange={(e) =>
-                          handleChangeStatus(m.id, e.target.value)
-                        }
-                        className="bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-bold cursor-pointer"
-                      >
-                        {MATERIAL_STATUSES.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="py-2.5 px-2 text-slate-500 whitespace-nowrap">
-                      {m.user}
-                    </td>
-                    <td className="py-2.5 pl-2 text-right">
-                      <button
-                        onClick={() =>
-                          onUpdate((p) => ({
-                            ...p,
-                            materials: (p.materials || []).filter(
-                              (x) => x.id !== m.id
-                            ),
-                          }))
-                        }
-                        className="text-rose-500 hover:text-rose-700 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// ABA 5: MÃO DE OBRA (PAGAMENTOS POR EMPREITEIRO & % PAGO X PLANEJADO)
-// ============================================================================
-
-function TabMaoDeObra({ project, onUpdate }) {
-  const [date, setDate] = useState(todayISO());
-  const [contractor, setContractor] = useState(CONTRACTORS[0]);
-  const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
-
-  const summary = useMemo(() => {
-    const map = {};
-    let totalPlanned = 0;
-    let totalPaid = 0;
-
-    CONTRACTORS.forEach((c) => {
-      const planned = Number(project.negotiatedContractors?.[c]) || 0;
-      const paid = (project.laborPayments || [])
-        .filter((l) => l.contractor === c)
-        .reduce((acc, l) => acc + (Number(l.amount) || 0), 0);
-      const pct = planned > 0 ? Math.round((paid / planned) * 100) : 0;
-      map[c] = { planned, paid, pct };
-      totalPlanned += planned;
-      totalPaid += paid;
-    });
-
-    return {
-      byContractor: map,
-      totalPlanned,
-      totalPaid,
-      totalPct:
-        totalPlanned > 0 ? Math.round((totalPaid / totalPlanned) * 100) : 0,
-    };
-  }, [project]);
-
-  const handleAddLabor = (e) => {
-    e.preventDefault();
-    const val = Number(amount);
-    if (!val || val <= 0) return;
-    const item = {
-      id: uid('lab'),
-      date,
-      contractor,
-      amount: val,
-      note: note.trim() || `Pagamento ${contractor}`,
-    };
-    onUpdate(
-      (p) => ({ ...p, laborPayments: [item, ...(p.laborPayments || [])] }),
-      `Pagamento de ${contractor} lançado!`
-    );
-    setAmount('');
-    setNote('');
-  };
-
-  return (
-    <div className="space-y-6">
-      {/* CARDS POR EMPREITEIRO */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        {CONTRACTORS.map((c) => {
-          const info = summary.byContractor[c];
-          const over = info.pct > 100;
-          return (
-            <div
-              key={c}
-              className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold uppercase text-slate-500">
-                  {c}
-                </span>
-                <span
-                  className={`text-xs font-black px-2 py-0.5 rounded-full ${
-                    over
-                      ? 'bg-rose-100 text-rose-700'
-                      : 'bg-sky-100 text-sky-700'
-                  }`}
-                >
-                  {info.pct}%
-                </span>
-              </div>
-              <p className="text-lg font-black text-slate-900">
-                {formatBRL(info.paid)}
-              </p>
-              <p className="text-[11px] text-slate-500">
-                Negociado: <strong>{formatBRL(info.planned)}</strong>
-              </p>
-              <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div
-                  className={`h-full rounded-full ${
-                    over ? 'bg-rose-500' : 'bg-sky-500'
-                  }`}
-                  style={{ width: `${Math.min(100, info.pct)}%` }}
-                />
-              </div>
-            </div>
-          );
-        })}
-
-        <div className="bg-slate-900 text-white rounded-2xl p-4 flex flex-col justify-between">
-          <span className="text-xs font-bold uppercase text-sky-400">
-            Totalizador Geral
-          </span>
-          <div>
-            <p className="text-2xl font-black">
-              {formatBRL(summary.totalPaid)}
-            </p>
-            <p className="text-xs text-slate-400 mt-1">
-              Planejado: {formatBRL(summary.totalPlanned)} ({summary.totalPct}%)
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* FORMULÁRIO + HISTÓRICO */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5">
-        <h3 className="font-black text-base text-slate-900">
-          Lançar Pagamento de Empreiteiro
-        </h3>
-        <form
-          onSubmit={handleAddLabor}
-          className="grid grid-cols-1 sm:grid-cols-5 gap-3"
-        >
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            required
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
-          />
-          <select
-            value={contractor}
-            onChange={(e) => setContractor(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
-          >
-            {CONTRACTORS.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <input
-            type="number"
-            placeholder="Valor (R$)"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            required
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
-          />
-          <input
-            type="text"
-            placeholder="Observação / medição"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs"
-          />
-          <button
-            type="submit"
-            className="bg-slate-900 hover:bg-sky-600 text-white text-xs font-bold rounded-xl px-4 py-2 flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" /> Lançar
-          </button>
-        </form>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
-                <th className="py-2 pr-3">Data</th>
-                <th className="py-2 px-3">Empreiteiro</th>
-                <th className="py-2 px-3">Referência</th>
-                <th className="py-2 px-3 text-right">Valor</th>
-                <th className="py-2 pl-3 text-right">Ação</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {(project.laborPayments || []).map((l) => (
-                <tr key={l.id}>
-                  <td className="py-2.5 pr-3 font-bold text-slate-700">
-                    {formatDateBR(l.date)}
-                  </td>
-                  <td className="py-2.5 px-3">
-                    <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800">
-                      {l.contractor}
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3 text-slate-600 text-xs">
-                    {l.note}
-                  </td>
-                  <td className="py-2.5 px-3 text-right font-black text-slate-900">
-                    {formatBRL(l.amount)}
-                  </td>
-                  <td className="py-2.5 pl-3 text-right">
-                    <button
-                      onClick={() =>
-                        onUpdate((p) => ({
-                          ...p,
-                          laborPayments: (p.laborPayments || []).filter(
-                            (x) => x.id !== l.id
-                          ),
-                        }))
-                      }
-                      className="text-rose-500 hover:text-rose-700 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// ABA 6: EQUIPAMENTOS POR FORNECEDOR
-// ============================================================================
-
-function TabEquipamentos({ project, onUpdate }) {
-  const [supplier, setSupplier] = useState('');
-  const [category, setCategory] = useState(EQUIPMENT_CATEGORIES[0]);
-  const [item, setItem] = useState('');
-  const [quantity, setQuantity] = useState('1');
-  const [unitPrice, setUnitPrice] = useState('');
-  const [status, setStatus] = useState(EQUIPMENT_STATUSES[0]);
-  const [filterSupplier, setFilterSupplier] = useState('Todos');
-
-  const suppliers = useMemo(() => {
-    const set = new Set(
-      (project.equipments || []).map((e) => e.supplier).filter(Boolean)
-    );
-    return ['Todos', ...Array.from(set)];
-  }, [project.equipments]);
-
-  const filtered = (project.equipments || []).filter(
-    (e) => filterSupplier === 'Todos' || e.supplier === filterSupplier
-  );
-
-  const totalEquip = filtered.reduce(
-    (acc, e) => acc + (Number(e.quantity) || 0) * (Number(e.unitPrice) || 0),
-    0
-  );
-
-  const handleAddEquip = (e) => {
-    e.preventDefault();
-    if (!item.trim()) return;
-    const newEq = {
-      id: uid('eq'),
-      supplier: supplier.trim() || 'Fornecedor Geral',
-      category,
-      item: item.trim(),
-      quantity: Number(quantity) || 1,
-      unitPrice: Number(unitPrice) || 0,
-      status,
-    };
-    onUpdate(
-      (p) => ({ ...p, equipments: [newEq, ...(p.equipments || [])] }),
-      'Equipamento adicionado!'
-    );
-    setItem('');
-    setQuantity('1');
-    setUnitPrice('');
-  };
-
-  const handleStatusChange = (id, newStatus) => {
-    onUpdate((p) => ({
-      ...p,
-      equipments: (p.equipments || []).map((e) =>
-        e.id === id ? { ...e, status: newStatus } : e
-      ),
-    }));
-  };
-
-  return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="font-black text-base text-slate-900">
-            Lista de Equipamentos Contratados por Fornecedor
-          </h3>
-          <p className="text-xs text-slate-500">
-            Controle por fornecedor, categoria, quantidade, valor unitário e
-            entrega
-          </p>
-        </div>
-        <span className="text-sm font-black text-sky-700 bg-sky-50 px-3 py-1.5 rounded-xl border border-sky-200">
-          Total Equipamentos: {formatBRL(totalEquip)}
-        </span>
-      </div>
-
-      {/* FILTRO POR FORNECEDOR */}
-      <div className="flex items-center gap-1.5 flex-wrap">
-        {suppliers.map((sup) => (
-          <button
-            key={sup}
-            onClick={() => setFilterSupplier(sup)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
-              filterSupplier === sup
-                ? 'bg-slate-900 text-white'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            {sup}
-          </button>
-        ))}
-      </div>
-
-      {/* FORMULÁRIO */}
-      <form
-        onSubmit={handleAddEquip}
-        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5"
-      >
-        <input
-          type="text"
-          placeholder="Fornecedor (ex: Sodramar)"
-          value={supplier}
-          onChange={(e) => setSupplier(e.target.value)}
-          required
-          className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold"
-        />
-        <select
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-semibold"
-        >
-          {EQUIPMENT_CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <input
-          type="text"
-          placeholder="Item / Modelo"
-          value={item}
-          onChange={(e) => setItem(e.target.value)}
-          required
-          className="lg:col-span-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs"
-        />
-        <input
-          type="number"
-          placeholder="Qtd"
-          value={quantity}
-          onChange={(e) => setQuantity(e.target.value)}
-          className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
-        />
-        <input
-          type="number"
-          step="0.01"
-          placeholder="Vlr Unit (R$)"
-          value={unitPrice}
-          onChange={(e) => setUnitPrice(e.target.value)}
-          className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"
-        />
-        <button
-          type="submit"
-          className="bg-slate-900 hover:bg-sky-600 text-white text-xs font-bold rounded-xl px-3 py-2 flex items-center justify-center gap-1 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" /> Incluir
-        </button>
-      </form>
-
-      {/* TABELA */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
-              <th className="py-2 pr-2">Fornecedor</th>
-              <th className="py-2 px-2">Categoria</th>
-              <th className="py-2 px-2">Item</th>
-              <th className="py-2 px-2 text-right">Qtd</th>
-              <th className="py-2 px-2 text-right">Vlr Unit</th>
-              <th className="py-2 px-2 text-right">Total</th>
-              <th className="py-2 px-2">Status</th>
-              <th className="py-2 pl-2 text-right">Ação</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {filtered.map((eq) => {
-              const total =
-                (Number(eq.quantity) || 0) * (Number(eq.unitPrice) || 0);
-              return (
-                <tr key={eq.id} className="hover:bg-slate-50">
-                  <td className="py-2.5 pr-2 font-extrabold text-slate-800">
-                    {eq.supplier}
-                  </td>
-                  <td className="py-2.5 px-2 text-slate-500">{eq.category}</td>
-                  <td className="py-2.5 px-2 font-bold text-slate-900">
-                    {eq.item}
-                  </td>
-                  <td className="py-2.5 px-2 text-right">{eq.quantity}</td>
-                  <td className="py-2.5 px-2 text-right">
-                    {formatBRL(eq.unitPrice)}
-                  </td>
-                  <td className="py-2.5 px-2 text-right font-black text-slate-900">
-                    {formatBRL(total)}
-                  </td>
-                  <td className="py-2.5 px-2">
-                    <select
-                      value={eq.status}
-                      onChange={(e) =>
-                        handleStatusChange(eq.id, e.target.value)
-                      }
-                      className={`rounded-lg px-2 py-1 text-[11px] font-extrabold border cursor-pointer ${
-                        eq.status === 'Entregue'
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : eq.status === 'Comprado Não Entregue'
-                          ? 'bg-amber-50 text-amber-700 border-amber-200'
-                          : 'bg-slate-100 text-slate-700 border-slate-200'
-                      }`}
-                    >
-                      {EQUIPMENT_STATUSES.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="py-2.5 pl-2 text-right">
-                    <button
-                      onClick={() =>
-                        onUpdate((p) => ({
-                          ...p,
-                          equipments: (p.equipments || []).filter(
-                            (x) => x.id !== eq.id
-                          ),
-                        }))
-                      }
-                      className="text-rose-500 hover:text-rose-700 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// ABA 7: CHECKLISTS (CIVIL, HIDRÁULICA, REVESTIMENTO, MONTAGEM)
-// ============================================================================
-
-function TabChecklists({ project, onUpdate }) {
-  const categories = ['Civil', 'Hidráulica', 'Revestimento', 'Montagem'];
-  const [newItemText, setNewItemText] = useState({});
-
-  const toggleItem = (cat, itemId) => {
-    onUpdate((p) => {
-      const current = p.checklists?.[cat] || [];
-      return {
-        ...p,
-        checklists: {
-          ...(p.checklists || {}),
-          [cat]: current.map((i) =>
-            i.id === itemId ? { ...i, done: !i.done } : i
-          ),
-        },
-      };
-    });
-  };
-
-  const addItem = (cat) => {
-    const txt = (newItemText[cat] || '').trim();
-    if (!txt) return;
-    onUpdate((p) => {
-      const current = p.checklists?.[cat] || [];
-      return {
-        ...p,
-        checklists: {
-          ...(p.checklists || {}),
-          [cat]: [...current, { id: uid('chk'), text: txt, done: false }],
-        },
-      };
-    });
-    setNewItemText((prev) => ({ ...prev, [cat]: '' }));
-  };
-
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      {categories.map((cat) => {
-        const items = project.checklists?.[cat] || [];
-        const doneCount = items.filter((i) => i.done).length;
-        const pct =
-          items.length > 0 ? Math.round((doneCount / items.length) * 100) : 0;
-
-        return (
-          <div
-            key={cat}
-            className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-black text-base text-slate-900">
-                Checklist — {cat}
-              </h3>
-              <span className="text-xs font-extrabold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-full">
-                {doneCount}/{items.length} ({pct}%)
-              </span>
-            </div>
-
-            <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-emerald-500 rounded-full transition-all"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-
-            <div className="space-y-2">
-              {items.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => toggleItem(cat, item.id)}
-                  className={`w-full text-left p-2.5 rounded-xl border flex items-start gap-2.5 transition-all cursor-pointer ${
-                    item.done
-                      ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
-                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  {item.done ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  ) : (
-                    <Circle className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                  )}
-                  <span
-                    className={`text-xs font-semibold ${
-                      item.done ? 'line-through opacity-75' : ''
-                    }`}
-                  >
-                    {item.text}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <div className="flex gap-2 pt-2">
-              <input
-                type="text"
-                placeholder={`Novo item de ${cat}...`}
-                value={newItemText[cat] || ''}
-                onChange={(e) =>
-                  setNewItemText((prev) => ({ ...prev, [cat]: e.target.value }))
-                }
-                onKeyDown={(e) => e.key === 'Enter' && addItem(cat)}
-                className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs"
-              />
-              <button
-                onClick={() => addItem(cat)}
-                className="bg-slate-900 hover:bg-sky-600 text-white text-xs font-bold px-3 py-2 rounded-xl cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-// ============================================================================
-// ABA 8: RELATÓRIOS (RESUMO DRE + ESPAÇO PARA EXPANSÕES FUTURAS)
-// ============================================================================
-
-function TabRelatorios({ project }) {
-  const sale = Number(project.grossSaleValue) || 0;
-  const tax = (sale * (Number(project.taxRate) || 0)) / 100;
-  const net = sale - tax;
-
-  const matCost = (project.materials || []).reduce(
-    (acc, m) => acc + (Number(m.quantity) || 0) * (Number(m.unitPrice) || 0),
-    0
-  );
-  const labCost = (project.laborPayments || []).reduce(
-    (acc, l) => acc + (Number(l.amount) || 0),
-    0
-  );
-  const eqCost = (project.equipments || []).reduce(
-    (acc, e) => acc + (Number(e.quantity) || 0) * (Number(e.unitPrice) || 0),
-    0
-  );
-  const totalCosts = matCost + labCost + eqCost;
-  const profit = net - totalCosts;
-  const marginPct = sale > 0 ? ((profit / sale) * 100).toFixed(1) : '0.0';
-
-  return (
-    <div className="space-y-6">
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-black text-lg text-slate-900">
-              Prévia DRE Gerencial da Obra
-            </h3>
-            <p className="text-xs text-slate-500">
-              Consolidado automático das abas Venda, Materiais, Mão de Obra e
-              Equipamentos
-            </p>
-          </div>
-          <span className="text-xs font-extrabold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600">
-            Módulo Relatórios Personalizados (Em Expansão)
-          </span>
-        </div>
-
-        <div className="divide-y divide-slate-100 text-sm">
-          <DreRow
-            label="(+) Valor de Venda Bruto"
-            value={formatBRL(sale)}
-            bold
-          />
-          <DreRow
-            label={`(-) Impostos (${project.taxRate || 0}%)`}
-            value={`- ${formatBRL(tax)}`}
-            color="text-rose-600"
-          />
-          <DreRow
-            label="(=) Receita Líquida"
-            value={formatBRL(net)}
-            bold
-            color="text-sky-700"
-          />
-          <DreRow
-            label="(-) Custos com Materiais"
-            value={`- ${formatBRL(matCost)}`}
-          />
-          <DreRow
-            label="(-) Custos com Mão de Obra (Empreiteiros)"
-            value={`- ${formatBRL(labCost)}`}
-          />
-          <DreRow
-            label="(-) Custos com Equipamentos"
-            value={`- ${formatBRL(eqCost)}`}
-          />
-          <DreRow
-            label={`(=) Resultado / Margem Atual (${marginPct}%)`}
-            value={formatBRL(profit)}
-            bold
-            color={profit >= 0 ? 'text-emerald-700' : 'text-rose-700'}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// MODAL CONEXÃO BANCO DE DADOS SUPABASE
-// ============================================================================
-
-function SupabaseConfigModal({
-  config,
-  isConnected,
-  localProjects,
-  currentUser,
-  onClose,
-  onConnected,
-  onSyncNow,
-  showToast,
-}) {
-  const [url, setUrl] = useState(config.url || '');
-  const [anonKey, setAnonKey] = useState(config.anonKey || '');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [statusMsg, setStatusMsg] = useState('');
-  const [showSql, setShowSql] = useState(false);
-
-  const handleTestAndConnect = async (e) => {
-    e.preventDefault();
-    if (!url.trim() || !anonKey.trim()) {
-      setError('Preencha a Project URL e a Anon Public Key.');
-      return;
-    }
-    setLoading(true);
-    setError('');
-    setStatusMsg('');
-    try {
-      const cloudProjects = await supabaseFetchProjects(url, anonKey);
-      onConnected(
-        { url: cleanSupabaseUrl(url), anonKey: anonKey.trim() },
-        cloudProjects
-      );
-      setStatusMsg(
-        cloudProjects.length > 0
-          ? `Conectado! ${cloudProjects.length} obra(s) sincronizada(s) da nuvem.`
-          : 'Conectado! A tabela está vazia — clique em "Enviar Obras Locais para Nuvem" para subir seus dados.'
-      );
-    } catch (err) {
-      setError(
-        `Falha ao conectar: ${err.message}. Verifique se você já rodou o Script SQL abaixo no Supabase.`
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handlePushLocalToCloud = async () => {
-    if (!url.trim() || !anonKey.trim()) {
-      setError('Informe a URL e a Anon Key primeiro.');
-      return;
-    }
-    setLoading(true);
-    setError('');
-    setStatusMsg('');
-    try {
-      await supabaseUpsertProjects(url, anonKey, localProjects, currentUser);
-      onConnected(
-        { url: cleanSupabaseUrl(url), anonKey: anonKey.trim() },
-        localProjects
-      );
-      setStatusMsg(
-        `${localProjects.length} obra(s) enviada(s) para a nuvem com sucesso!`
-      );
-    } catch (err) {
-      setError(`Erro ao enviar obras: ${err.message}`);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCopySql = () => {
-    navigator.clipboard?.writeText(SUPABASE_SQL_SCRIPT);
-    showToast('Script SQL copiado! Cole no SQL Editor do Supabase.');
-  };
-
-  return (
-    <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
-        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <Database className="w-5 h-5 text-sky-400" />
-            <div>
-              <h3 className="font-bold text-base">
-                Conexão Banco de Dados Supabase
-              </h3>
-              <p className="text-[11px] text-slate-400">
-                Sincronize as obras em tempo real entre celular Android, PC e
-                equipe
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-white cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="p-6 space-y-5">
-          <form onSubmit={handleTestAndConnect} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
-                Project URL (Supabase Settings &gt; API)
-              </label>
-              <input
-                type="url"
-                placeholder="https://seu-projeto.supabase.co"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                required
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
-                Anon Public Key
-              </label>
-              <input
-                type="password"
-                placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                value={anonKey}
-                onChange={(e) => setAnonKey(e.target.value)}
-                required
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-mono"
-              />
-            </div>
-
-            {error && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
-                {error}
-              </div>
-            )}
-
-            {statusMsg && (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
-                {statusMsg}
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-2.5 pt-1">
-              <button
-                type="submit"
-                disabled={loading}
-                className="bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl flex items-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                {loading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Cloud className="w-4 h-4" />
-                )}
-                Testar e Conectar
-              </button>
-
-              <button
-                type="button"
-                onClick={handlePushLocalToCloud}
-                disabled={loading}
-                className="bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl flex items-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                <Upload className="w-4 h-4 text-sky-400" />
-                Enviar Obras Locais para Nuvem ({localProjects.length})
-              </button>
-
-              {isConnected && (
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={onSyncNow}
-                  disabled={loading}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  onClick={() => setShowNewModal(false)}
+                  className="px-3 py-1.5 rounded border border-slate-200 text-xs font-bold text-slate-600"
                 >
-                  <RefreshCw className="w-4 h-4" />
-                  Sincronizar Agora
+                  Cancelar
                 </button>
-              )}
-            </div>
-          </form>
-
-          {/* SEÇÃO EXPANSÍVEL DO SCRIPT SQL */}
-          <div className="border border-slate-200 rounded-2xl overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setShowSql((v) => !v)}
-              className="w-full bg-slate-50 hover:bg-slate-100 px-4 py-3 flex items-center justify-between text-xs sm:text-sm font-extrabold text-slate-800 cursor-pointer"
-            >
-              <span>
-                Script SQL para criar a tabela lazertec_obras no Supabase
-              </span>
-              {showSql ? (
-                <ChevronUp className="w-4 h-4" />
-              ) : (
-                <ChevronDown className="w-4 h-4" />
-              )}
-            </button>
-
-            {showSql && (
-              <div className="p-4 bg-slate-950 text-slate-100 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-slate-400">
-                    Cole no menu <strong>SQL Editor</strong> do painel Supabase
-                    e clique em <strong>Run</strong>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopySql}
-                    className="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Copy className="w-3.5 h-3.5" /> Copiar SQL
-                  </button>
-                </div>
-                <pre className="text-[11px] font-mono text-sky-300 overflow-x-auto whitespace-pre-wrap leading-relaxed">
-                  {SUPABASE_SQL_SCRIPT}
-                </pre>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// MODAL NOVA OBRA & COMPONENTES AUXILIARES
-// ============================================================================
-
-function NewProjectModal({ onClose, onSave }) {
-  const [clientName, setClientName] = useState('');
-  const [nickname, setNickname] = useState('');
-  const [address, setAddress] = useState('');
-  const [neighborhood, setNeighborhood] = useState('');
-  const [channel, setChannel] = useState(CHANNELS[0]);
-  const [grossSaleValue, setGrossSaleValue] = useState('');
-  const [startDate, setStartDate] = useState(todayISO());
-  const [expectedEndDate, setExpectedEndDate] = useState('');
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!nickname.trim() || !clientName.trim()) return;
-    onSave({
-      id: uid('obra'),
-      clientName: clientName.trim(),
-      nickname: nickname.trim(),
-      address: address.trim(),
-      neighborhood: neighborhood.trim(),
-      channel,
-      partnerName: '',
-      startDate,
-      expectedEndDate,
-      contracts: [],
-      blueprints: [],
-      negotiatedContractors: { Civil: 0, Revestimento: 0, Montagem: 0 },
-      grossWorkValue: Number(grossSaleValue) || 0,
-      grossSaleValue: Number(grossSaleValue) || 0,
-      taxRate: 11.5,
-      receipts: [],
-      statusLogs: [
-        {
-          id: uid('st'),
-          date: startDate,
-          stage: 'Escavação/Demolição',
-          note: 'Obra iniciada.',
-        },
-      ],
-      weatherLogs: [],
-      visitPhotos: [],
-      materials: [],
-      purchaseRequests: [],
-      laborPayments: [],
-      equipments: [],
-      checklists: JSON.parse(JSON.stringify(DEFAULT_CHECKLISTS)),
-    });
-  };
-
-  return (
-    <div className="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden">
-        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-          <h3 className="font-bold text-base">Cadastrar Nova Obra</h3>
-          <button
-            onClick={onClose}
-            className="text-slate-400 hover:text-white cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <InputField
-            label="Apelido da Obra *"
-            value={nickname}
-            onChange={setNickname}
-            required
-          />
-          <InputField
-            label="Nome do Cliente *"
-            value={clientName}
-            onChange={setClientName}
-            required
-          />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <InputField
-              label="Endereço"
-              value={address}
-              onChange={setAddress}
-            />
-            <InputField
-              label="Bairro / Condomínio"
-              value={neighborhood}
-              onChange={setNeighborhood}
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-                Canal
-              </label>
-              <select
-                value={channel}
-                onChange={(e) => setChannel(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold"
-              >
-                {CHANNELS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <InputField
-              label="Valor de Venda Bruto (R$)"
-              type="number"
-              value={grossSaleValue}
-              onChange={setGrossSaleValue}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <InputField
-              label="Data de Início"
-              type="date"
-              value={startDate}
-              onChange={setStartDate}
-            />
-            <InputField
-              label="Previsão de Término"
-              type="date"
-              value={expectedEndDate}
-              onChange={setExpectedEndDate}
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700 cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white cursor-pointer"
-            >
-              Salvar Obra
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function KpiCard({ title, value, sub, color }) {
-  return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
-      <p className="text-[11px] font-bold uppercase text-slate-500">{title}</p>
-      <p className={`text-xl sm:text-2xl font-black mt-1 ${color}`}>{value}</p>
-      <p className="text-[11px] text-slate-400 mt-1">{sub}</p>
-    </div>
-  );
-}
-
-function InputField({
-  label,
-  value,
-  onChange,
-  type = 'text',
-  required = false,
-}) {
-  return (
-    <div>
-      <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
-        {label}
-      </label>
-      <input
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        required={required}
-        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500"
-      />
-    </div>
-  );
-}
-
-function DocumentUploadCard({ title, docs, onUpload, onRemove, onPreview }) {
-  return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-black text-sm text-slate-900 flex items-center gap-2">
-          <FileCheck2 className="w-4 h-4 text-sky-600" /> {title}
-        </h3>
-        <label className="bg-slate-900 hover:bg-sky-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer shrink-0">
-          <Upload className="w-3.5 h-3.5" /> Anexar
-          <input type="file" onChange={onUpload} className="hidden" />
-        </label>
-      </div>
-
-      {docs.length === 0 ? (
-        <p className="text-xs text-slate-400 py-4 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
-          Nenhum arquivo anexado.
-        </p>
-      ) : (
-        <div className="space-y-2">
-          {docs.map((doc) => (
-            <div
-              key={doc.id}
-              className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200"
-            >
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-slate-800 truncate">
-                  {doc.name}
-                </p>
-                <p className="text-[10px] text-slate-400">
-                  {formatDateBR(doc.date)} • {doc.size}
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
                 <button
-                  onClick={() => onPreview(doc)}
-                  className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-sky-600 cursor-pointer"
-                  title="Visualizar"
+                  type="submit"
+                  className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-xs font-black"
                 >
-                  <Eye className="w-3.5 h-3.5" />
-                </button>
-                {doc.dataUrl && (
-                  <a
-                    href={doc.dataUrl}
-                    download={doc.name}
-                    className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-emerald-600"
-                    title="Baixar"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                  </a>
-                )}
-                <button
-                  onClick={() => onRemove(doc.id)}
-                  className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-rose-600 cursor-pointer"
-                  title="Remover"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  Criar Obra
                 </button>
               </div>
-            </div>
-          ))}
+            </form>
+          </div>
         </div>
       )}
-    </div>
-  );
-}
 
-function DreRow({ label, value, bold = false, color = 'text-slate-800' }) {
-  return (
-    <div className="py-3 flex items-center justify-between gap-4">
-      <span className={bold ? 'font-black text-slate-900' : 'text-slate-600'}>
-        {label}
-      </span>
-      <span
-        className={`${bold ? 'font-black text-base' : 'font-bold'} ${color}`}
-      >
-        {value}
-      </span>
+      {/* ====================================================================
+          MODAL: CONFIRMAR EXCLUSÃO DE OBRA
+          ==================================================================== */}
+      {deleteTarget && (
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-3">
+          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-sm p-4 space-y-3 shadow-xl">
+            <div className="flex items-center gap-2 text-rose-600">
+              <AlertTriangle className="w-5 h-5" />
+              <h3 className="text-sm font-black">Excluir Obra?</h3>
+            </div>
+            <p className="text-xs text-slate-600">
+              Tem certeza que deseja excluir permanentemente a obra{' '}
+              <strong className="text-slate-900">{deleteTarget.nickname}</strong>? Essa ação remove os dados localmente e no Supabase.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="px-3 py-1.5 rounded border border-slate-200 text-xs font-bold text-slate-600"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteProject}
+                className="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-xs font-black"
+              >
+                Sim, Excluir Obra
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================
+          MODAL: CONFIGURAÇÃO SUPABASE
+          ==================================================================== */}
+      {showSupaModal && (
+        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-3">
+          <div className="bg-white rounded-xl border border-slate-200 w-full max-w-lg p-4 space-y-3 shadow-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                <Database className="w-4 h-4 text-sky-600" /> Conexão Nuvem (Supabase)
+              </h3>
+              <button type="button" onClick={() => setShowSupaModal(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleTestAndSaveSupabase} className="space-y-2.5">
+              <div>
+                <label className="text-[11px] font-bold text-slate-600">Project URL (somente até .supabase.co)</label>
+                <input
+                  type="text"
+                  placeholder="https://seu-projeto.supabase.co"
+                  value={supaDraft.url}
+                  onChange={(e) => setSupaDraft({ ...supaDraft, url: e.target.value })}
+                  className="w-full text-xs border border-slate-200 rounded px-2.5 py-1.5 mt-0.5"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-slate-600">Anon Public Key</label>
+                <input
+                  type="text"
+                  placeholder="eyJhbGci..."
+                  value={supaDraft.anonKey}
+                  onChange={(e) => setSupaDraft({ ...supaDraft, anonKey: e.target.value })}
+                  className="w-full text-xs border border-slate-200 rounded px-2.5 py-1.5 mt-0.5"
+                />
+              </div>
+
+              {supaStatusMsg && (
+                <p className="text-[11px] font-semibold bg-slate-100 text-slate-800 p-2 rounded">
+                  {supaStatusMsg}
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  disabled={supaLoading}
+                  className="px-3 py-1.5 rounded bg-sky-600 hover:bg-sky-700 text-white text-xs font-black flex items-center gap-1"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${supaLoading ? 'animate-spin' : ''}`} />
+                  Testar e Conectar
+                </button>
+                {supaConfig.connected && (
+                  <button
+                    type="button"
+                    onClick={pushAllToSupabase}
+                    disabled={supaLoading}
+                    className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1"
+                  >
+                    <Upload className="w-3.5 h-3.5" /> Enviar Obras Locais para Nuvem
+                  </button>
+                )}
+              </div>
+            </form>
+
+            <div className="pt-2 border-t border-slate-100 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold text-slate-600 uppercase">Script SQL (Supabase SQL Editor)</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(SUPABASE_SQL_SCRIPT);
+                    setCopiedSql(true);
+                    setTimeout(() => setCopiedSql(false), 2000);
+                  }}
+                  className="text-[10px] font-bold text-sky-600 flex items-center gap-1"
+                >
+                  {copiedSql ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  {copiedSql ? 'Copiado!' : 'Copiar SQL'}
+                </button>
+              </div>
+              <pre className="text-[10px] bg-slate-900 text-slate-100 p-2 rounded overflow-x-auto">
+                {SUPABASE_SQL_SCRIPT}
+              </pre>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
