@@ -1,11 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Building2,
   Plus,
   Trash2,
   Cloud,
   CloudOff,
-  CheckCircle2,
   Clock,
   AlertTriangle,
   ChevronRight,
@@ -32,57 +30,69 @@ import {
   MapPin,
   Check,
   ExternalLink,
-  Pencil
+  Pencil,
+  Eye,
+  Download
 } from 'lucide-react';
 
 // ============================================================================
-// CONFIGURAÇÃO SUPABASE (Cole suas chaves aqui para login automático no Android)
+// CONFIGURAÇÕES SUPABASE (COLE SUAS CHAVES ABAIXO AO PUBLICAR NO STACKBLITZ)
 // ============================================================================
 const DEFAULT_SUPABASE_URL = 'https://nojtlsfhpuesvhhfsbhy.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5vanRsc2ZocHVlc3ZoaGZzYmh5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4Njc0MjMsImV4cCI6MjExMjQ0MzQyM30.E7aTiOmFuNJV6qV1_oJZmLOnbQjYBSYFHl26LGEXJGw';
 
 const STORAGE_KEYS = {
-  PROJECTS: 'lazertec_erp_projects_v5',
-  CONTRACTOR_PAYMENTS: 'lazertec_erp_contractor_payments_v5',
-  SUPABASE_CFG: 'lazertec_erp_supabase_cfg_v5',
-  ACTIVE_USER: 'lazertec_erp_active_user_v5'
+  PROJECTS: 'lazertec_erp_projects_v2',
+  CONTRACTOR_PAYMENTS: 'lazertec_erp_contractor_payments_v1',
+  SUPABASE_CFG: 'lazertec_erp_supabase_cfg_v2',
+  ACTIVE_USER: 'lazertec_erp_active_user_v1'
 };
-
-const CONTRACTORS = [
-  'Civil / Alvenaria',
-  'Hidráulica',
-  'Elétrica',
-  'Revestimento / Vinil',
-  'Acabamento / Pedras',
-  'Outros'
-];
 
 const STAGES = [
   'Pré-Obra / Projetos',
-  'Escavação',
-  'Armação / Ferragem',
-  'Estrutura / Concreto Armado',
-  'Hidráulica e Elétrica',
+  'Escavação / Fundação',
+  'Alvenaria / Armação',
+  'Concretagem',
+  'Hidráulica / Elétrica',
   'Impermeabilização',
   'Revestimento / Acabamento',
   'Casa de Máquinas / Equipamentos',
-  'Entrega / Finalizada'
+  'Entrega / Pós-Obra'
 ];
 
 const ITEM_STATUSES = ['A Comprar', 'Comprado Não Entregue', 'Entregue'];
 
-const DEFAULT_CHECKLIST_ITEMS = [
-  { id: 'ck1', stage: 'Pré-Obra', text: 'Alvará / Liberação do Condomínio', done: false, checker: '', date: '' },
-  { id: 'ck2', stage: 'Pré-Obra', text: 'Marcação e Conferência de Medidas no Terreno', done: false, checker: '', date: '' },
-  { id: 'ck3', stage: 'Estrutura', text: 'Conferência da Armação de Aço (Concreto Armado)', done: false, checker: '', date: '' },
-  { id: 'ck4', stage: 'Estrutura', text: 'Teste de Estanqueidade / Impermeabilização', done: false, checker: '', date: '' },
-  { id: 'ck5', stage: 'Instalações', text: 'Teste de Pressão na Tubulação Hidráulica', done: false, checker: '', date: '' },
-  { id: 'ck6', stage: 'Entrega', text: 'Partida da Casa de Máquinas e Treinamento do Cliente', done: false, checker: '', date: '' }
+const DEFAULT_LABOR_GROUPS = [
+  'Civil / Estrutura',
+  'Hidráulica / Elétrica',
+  'Impermeabilização',
+  'Revestimento'
 ];
 
 // ============================================================================
-// FUNÇÕES AUXILIARES DE FORMATAÇÃO, CÁLCULO E DADOS INICIAIS
+// FUNÇÕES AUXILIARES DE FORMATAÇÃO, DATAS E CÁLCULOS
 // ============================================================================
+function formatBRL(value) {
+  const num = Number(value) || 0;
+  return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+function formatCompactBRL(value) {
+  const num = Number(value) || 0;
+  const abs = Math.abs(num);
+  const sign = num < 0 ? '-' : '';
+  if (abs >= 1000000) return `${sign}R$ ${(abs / 1000000).toFixed(2).replace('.', ',')}M`;
+  if (abs >= 1000) return `${sign}R$ ${(abs / 1000).toFixed(1).replace('.', ',')}k`;
+  return formatBRL(num);
+}
+
+function formatDateBR(iso) {
+  if (!iso) return '—';
+  const parts = String(iso).slice(0, 10).split('-');
+  if (parts.length !== 3) return iso;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
 function todayISO() {
   const d = new Date();
   const y = d.getFullYear();
@@ -91,71 +101,57 @@ function todayISO() {
   return `${y}-${m}-${day}`;
 }
 
-function formatBRL(val) {
-  const num = Number(val) || 0;
-  return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+function cleanSupabaseUrl(url) {
+  return String(url || '').trim().replace(/\/+$/, '');
 }
 
-function formatCompactBRL(val) {
-  const num = Number(val) || 0;
-  const abs = Math.abs(num);
-  const sign = num < 0 ? '-' : '';
-  if (abs >= 1000000) return `${sign}R$ ${(abs / 1000000).toFixed(1).replace('.', ',')}M`;
-  if (abs >= 1000) return `${sign}R$ ${(abs / 1000).toFixed(1).replace('.', ',')}k`;
-  return `${sign}R$ ${Math.round(abs)}`;
+function parseISODate(iso) {
+  if (!iso) return null;
+  const dt = new Date(`${String(iso).slice(0, 10)}T00:00:00`);
+  return Number.isNaN(dt.getTime()) ? null : dt;
 }
 
-function formatDateBR(iso) {
-  if (!iso || typeof iso !== 'string') return '—';
-  const parts = iso.slice(0, 10).split('-');
-  if (parts.length !== 3) return iso;
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
-
-function toISODate(dateObj) {
-  const y = dateObj.getFullYear();
-  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-  const d = String(dateObj.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+function toISODate(dt) {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const day = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 function addCalendarDays(startIso, days) {
-  if (!startIso) return '';
-  const dt = new Date(`${startIso}T00:00:00`);
-  if (Number.isNaN(dt.getTime())) return '';
-  dt.setDate(dt.getDate() + (parseInt(days, 10) || 0));
-  return toISODate(dt);
+  const dt = parseISODate(startIso);
+  if (!dt) return '';
+  const next = new Date(dt);
+  next.setDate(next.getDate() + (parseInt(days, 10) || 0));
+  return toISODate(next);
 }
 
-function addBusinessDays(startIso, businessDays) {
-  if (!startIso) return '';
-  const dt = new Date(`${startIso}T00:00:00`);
-  if (Number.isNaN(dt.getTime())) return '';
-  const target = Math.max(0, parseInt(businessDays, 10) || 0);
-  let added = 0;
-  while (added < target) {
-    dt.setDate(dt.getDate() + 1);
-    const day = dt.getDay();
-    if (day !== 0 && day !== 6) added += 1;
+function addBusinessDays(startIso, days) {
+  const dt = parseISODate(startIso);
+  if (!dt) return '';
+  const next = new Date(dt);
+  let remaining = parseInt(days, 10) || 0;
+  while (remaining > 0) {
+    next.setDate(next.getDate() + 1);
+    const day = next.getDay();
+    if (day !== 0 && day !== 6) remaining -= 1;
   }
-  return toISODate(dt);
+  return toISODate(next);
 }
 
 function countCalendarDaysBetween(startIso, endIso) {
-  if (!startIso || !endIso) return 0;
-  const s = new Date(`${startIso}T00:00:00`);
-  const e = new Date(`${endIso}T00:00:00`);
-  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e <= s) return 0;
-  return Math.round((e - s) / 86400000);
+  const s = parseISODate(startIso);
+  const e = parseISODate(endIso);
+  if (!s || !e) return 0;
+  return Math.max(0, Math.round((e - s) / 86400000));
 }
 
 function countBusinessDaysBetween(startIso, endIso) {
-  if (!startIso || !endIso) return 0;
-  const s = new Date(`${startIso}T00:00:00`);
-  const e = new Date(`${endIso}T00:00:00`);
-  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime()) || e <= s) return 0;
-  let count = 0;
+  const s = parseISODate(startIso);
+  const e = parseISODate(endIso);
+  if (!s || !e || e <= s) return 0;
   const cur = new Date(s);
+  let count = 0;
   while (cur < e) {
     cur.setDate(cur.getDate() + 1);
     const day = cur.getDay();
@@ -164,70 +160,85 @@ function countBusinessDaysBetween(startIso, endIso) {
   return count;
 }
 
-function cleanSupabaseUrl(url) {
-  return String(url || '').trim().replace(/\/+$/, '');
-}
-
 function getProjectLaborGroups(project) {
   if (Array.isArray(project?.laborGroups) && project.laborGroups.length > 0) {
     return project.laborGroups;
   }
-  return CONTRACTORS;
+  const fromBudgets = Object.keys(project?.laborBudgets || {});
+  return fromBudgets.length > 0 ? fromBudgets : [...DEFAULT_LABOR_GROUPS];
 }
 
 function calcContractorBudget(project, group) {
-  const base = Number(project?.laborBudgets?.[group]) || 0;
+  const baseBudget = Number(project?.laborBudgets?.[group]) || 0;
   const additives = (project?.laborAdditives || [])
-    .filter((a) => a.contractor === group)
+    .filter((a) => a.group === group)
     .reduce((sum, a) => sum + (a.type === 'deducao' ? -(Number(a.amount) || 0) : Number(a.amount) || 0), 0);
-  const totalBudget = Math.max(0, base + additives);
+  const totalBudget = Math.max(0, baseBudget + additives);
   const paid = (project?.laborPayments || [])
-    .filter((p) => p.contractor === group)
-    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    .filter((lp) => lp.group === group)
+    .reduce((sum, lp) => sum + (Number(lp.amount) || 0), 0);
   const balance = Math.max(0, totalBudget - paid);
   const pct = totalBudget > 0 ? Math.min(100, (paid / totalBudget) * 100) : 0;
-  return { base, additives, totalBudget, paid, balance, pct };
+  return { baseBudget, additives, totalBudget, paid, balance, pct };
 }
 
 function calcProjectMetrics(project) {
-  const baseSale = Number(project?.saleValue) || 0;
+  const baseSale = Number(project?.baseSale) || 0;
   const saleAdditives = (project?.saleAdditives || []).reduce(
     (sum, a) => sum + (a.type === 'deducao' ? -(Number(a.amount) || 0) : Number(a.amount) || 0),
     0
   );
-  const grossSale = baseSale + saleAdditives;
+  const grossSale = Math.max(0, baseSale + saleAdditives);
   const taxRate = Number(project?.taxRate) || 0;
   const estimatedTax = grossSale * (taxRate / 100);
   const netSale = grossSale - estimatedTax;
 
   const received = (project?.receipts || []).reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
   const balanceToReceive = Math.max(0, grossSale - received);
-  const pctReceived = grossSale > 0 ? (received / grossSale) * 100 : 0;
+  const pctReceived = grossSale > 0 ? Math.min(100, (received / grossSale) * 100) : 0;
 
   const materials = project?.materials || [];
   const equipment = project?.equipment || [];
-  const matActual = materials.filter((m) => m.status !== 'A Comprar').reduce((s, m) => s + (Number(m.total) || 0), 0);
-  const matForecast = materials.filter((m) => m.status === 'A Comprar').reduce((s, m) => s + (Number(m.total) || 0), 0);
-  const eqActual = equipment.filter((e) => e.status !== 'A Comprar').reduce((s, e) => s + (Number(e.total) || 0), 0);
-  const eqForecast = equipment.filter((e) => e.status === 'A Comprar').reduce((s, e) => s + (Number(e.total) || 0), 0);
-  const materialEquipForecast = matForecast + eqForecast;
+  const matActual = materials
+    .filter((i) => i.status !== 'A Comprar')
+    .reduce((s, i) => s + (Number(i.total) || 0), 0);
+  const matForecast = materials
+    .filter((i) => i.status === 'A Comprar')
+    .reduce((s, i) => s + (Number(i.total) || 0), 0);
+  const eqActual = equipment
+    .filter((i) => i.status !== 'A Comprar')
+    .reduce((s, i) => s + (Number(i.total) || 0), 0);
+  const eqForecast = equipment
+    .filter((i) => i.status === 'A Comprar')
+    .reduce((s, i) => s + (Number(i.total) || 0), 0);
 
   const groups = getProjectLaborGroups(project);
-  let laborBudgetTotal = 0;
+  let laborPaid = 0;
   let laborForecast = 0;
+  let civilLaborPaid = 0;
+
   groups.forEach((g) => {
     const b = calcContractorBudget(project, g);
-    laborBudgetTotal += b.totalBudget;
+    laborPaid += b.paid;
     laborForecast += b.balance;
+    if (g.toLowerCase().includes('civil')) {
+      civilLaborPaid += b.paid;
+    }
   });
 
-  const laborPayments = project?.laborPayments || [];
-  const laborPaid = laborPayments.reduce((s, lp) => s + (Number(lp.amount) || 0), 0);
-  const civilLaborPaid = laborPayments
-    .filter((lp) => String(lp.contractor || '').toLowerCase().includes('civil'))
-    .reduce((s, lp) => s + (Number(lp.amount) || 0), 0);
+  // Pagamentos vinculados a grupos removidos ainda entram no custo pago real
+  const groupSet = new Set(groups);
+  (project?.laborPayments || []).forEach((lp) => {
+    if (!groupSet.has(lp.group)) {
+      laborPaid += Number(lp.amount) || 0;
+      if (String(lp.group || '').toLowerCase().includes('civil')) {
+        civilLaborPaid += Number(lp.amount) || 0;
+      }
+    }
+  });
 
   const actualCosts = matActual + eqActual + laborPaid;
+  const materialEquipForecast = matForecast + eqForecast;
   const forecastCosts = materialEquipForecast + laborForecast;
   const totalCosts = actualCosts + forecastCosts;
 
@@ -236,36 +247,40 @@ function calcProjectMetrics(project) {
   const pctCivilMdo = grossSale > 0 ? (civilLaborPaid / grossSale) * 100 : 0;
 
   // Cronograma / Prazo
+  const startDt = parseISODate(project?.startDate);
+  const dueDt = parseISODate(project?.dueDate);
+  const todayDt = parseISODate(todayISO());
+
   let daysTotal = 0;
   let daysElapsed = 0;
-  let pctSchedule = 0;
-  let isOverdue = false;
   let daysOverdue = 0;
+  let isOverdue = false;
+  let pctSchedule = 0;
 
-  if (project?.startDate && project?.dueDate) {
-    const start = new Date(`${project.startDate}T00:00:00`);
-    const due = new Date(`${project.dueDate}T00:00:00`);
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    daysTotal = Math.max(1, Math.round((due - start) / 86400000));
-    daysElapsed = Math.max(0, Math.round((now - start) / 86400000));
-    pctSchedule = Math.min(100, Math.max(0, Math.round((daysElapsed / daysTotal) * 100)));
-    if (now > due && project.stage !== 'Entrega / Finalizada') {
+  if (startDt && dueDt && dueDt > startDt) {
+    daysTotal = Math.round((dueDt - startDt) / 86400000);
+    daysElapsed = Math.max(0, Math.round((todayDt - startDt) / 86400000));
+    pctSchedule = Math.min(100, Math.round((daysElapsed / daysTotal) * 100));
+    if (todayDt > dueDt && project?.stage !== 'Entrega / Pós-Obra') {
       isOverdue = true;
-      daysOverdue = Math.round((now - due) / 86400000);
+      daysOverdue = Math.round((todayDt - dueDt) / 86400000);
     }
   }
 
-  // Checklist
+  // Checklists
   const checklist = project?.checklist || [];
   const checklistTotal = checklist.length;
   const checklistDone = checklist.filter((c) => c.done).length;
   const pctChecklist = checklistTotal > 0 ? Math.round((checklistDone / checklistTotal) * 100) : 0;
 
-  // Contabilidade (NFs)
+  // Notas Fiscais (Contabilidade)
   const invoices = project?.invoices || [];
-  const totalServiceNF = invoices.filter((i) => i.type === 'servico').reduce((s, i) => s + (Number(i.amount) || 0), 0);
-  const totalProductNF = invoices.filter((i) => i.type === 'produto').reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  const totalServiceNF = invoices
+    .filter((i) => i.type === 'servico')
+    .reduce((s, i) => s + (Number(i.amount) || 0), 0);
+  const totalProductNF = invoices
+    .filter((i) => i.type === 'produto')
+    .reduce((s, i) => s + (Number(i.amount) || 0), 0);
   const totalInvoiced = totalServiceNF + totalProductNF;
   const totalInvoiceTax = invoices.reduce((s, i) => s + (Number(i.taxAmount) || 0), 0);
 
@@ -283,7 +298,6 @@ function calcProjectMetrics(project) {
     eqActual,
     eqForecast,
     materialEquipForecast,
-    laborBudgetTotal,
     laborPaid,
     laborForecast,
     civilLaborPaid,
@@ -295,9 +309,9 @@ function calcProjectMetrics(project) {
     pctCivilMdo,
     daysTotal,
     daysElapsed,
-    pctSchedule,
-    isOverdue,
     daysOverdue,
+    isOverdue,
+    pctSchedule,
     checklistTotal,
     checklistDone,
     pctChecklist,
@@ -310,13 +324,10 @@ function calcProjectMetrics(project) {
 
 function createEmptyProject(nickname) {
   const start = todayISO();
-  const dueDateObj = new Date();
-  dueDateObj.setDate(dueDateObj.getDate() + 60);
-  const due = `${dueDateObj.getFullYear()}-${String(dueDateObj.getMonth() + 1).padStart(2, '0')}-${String(dueDateObj.getDate()).padStart(2, '0')}`;
-
+  const due = addCalendarDays(start, 60);
   return {
     id: `obra-${Date.now()}`,
-    nickname,
+    nickname: nickname || 'Nova Obra Lazertec',
     client: '',
     address: '',
     neighborhood: '',
@@ -328,201 +339,332 @@ function createEmptyProject(nickname) {
     stage: STAGES[0],
     startDate: start,
     dueDate: due,
-    saleValue: 0,
-    taxRate: 6,
+    deadlineDays: 60,
+    deadlineType: 'corridos',
+    baseSale: 0,
+    taxRate: 8,
     saleAdditives: [],
     receipts: [],
     attachments: { contract: '', budget: '', projects: '' },
-    laborGroups: [...CONTRACTORS],
-    laborBudgets: {},
+    attachmentFiles: {},
+    laborGroups: [...DEFAULT_LABOR_GROUPS],
+    laborBudgets: {
+      'Civil / Estrutura': 0,
+      'Hidráulica / Elétrica': 0,
+      'Impermeabilização': 0,
+      'Revestimento': 0
+    },
     laborContractors: {},
     laborDates: {},
     laborAdditives: [],
     laborPayments: [],
     materials: [],
     equipment: [],
-    checklist: DEFAULT_CHECKLIST_ITEMS.map((c) => ({ ...c, id: `${c.id}-${Date.now()}` })),
+    checklist: [
+      { id: `ck-${Date.now()}-1`, stage: 'Pré-Obra', text: 'Conferência de gabarito e projeto estrutural', done: false, checker: '', date: '' },
+      { id: `ck-${Date.now()}-2`, stage: 'Estrutura', text: 'Vistoria de armação e cobrimento', done: false, checker: '', date: '' },
+      { id: `ck-${Date.now()}-3`, stage: 'Instalações', text: 'Teste de estanqueidade das tubulações', done: false, checker: '', date: '' },
+      { id: `ck-${Date.now()}-4`, stage: 'Acabamento', text: 'Teste de impermeabilização 72h', done: false, checker: '', date: '' }
+    ],
     invoices: [],
     andamentoHistorico: [
-      { id: `and-${Date.now()}`, date: start, stage: STAGES[0], description: 'Cadastro inicial da obra.' }
+      { id: `and-${Date.now()}`, date: start, stage: STAGES[0], description: 'Obra cadastrada no sistema.' }
     ]
   };
 }
 
+// ============================================================================
+// DADOS INICIAIS DE EXEMPLO (UTILIZADOS APENAS NO 1º ACESSO SEM DADOS SALVOS)
+// ============================================================================
 const INITIAL_PROJECTS = [
   {
     id: 'obra-mooca-01',
-    nickname: 'Residência Mooca (8x4m)',
-    client: 'Carlos Eduardo Mendes',
-    address: 'Rua da Mooca, 1420',
+    nickname: 'Residência Mooca Premium',
+    client: 'Carlos Henrique Silva',
+    address: 'Rua Guaçuí, 120',
     neighborhood: 'Mooca - SP',
-    poolType: 'Concreto Armado + Prainha',
+    poolType: 'Concreto Armado c/ Prainha e Spa',
     dimensions: '8,0m x 4,0m x 1,40m',
     channel: 'Instagram',
     manager: 'Eng. Roberto',
-    notes: 'Revestimento Hijau + Aquecimento trocador de calor.',
-    stage: 'Estrutura / Concreto Armado',
+    notes: 'Revestimento Hijau 10x10 e aquecimento trocador de calor.',
+    stage: 'Hidráulica / Elétrica',
     startDate: '2026-10-15',
-    dueDate: '2027-01-15',
-    saleValue: 185000,
-    taxRate: 6,
+    dueDate: '2027-01-10',
+    deadlineDays: 87,
+    deadlineType: 'corridos',
+    baseSale: 145000,
+    taxRate: 8,
     saleAdditives: [
-      { id: 'sa-1', date: '2026-11-05', type: 'aditivo', amount: 12000, reference: 'Cascata embutida + LED RGB' }
+      { id: 'sa-1', date: '2026-11-10', type: 'aditivo', amount: 12500, reference: 'Inclusão de iluminação LED RGB + cascata embutida' }
     ],
     receipts: [
-      { id: 'rec-1', date: '2026-10-15', description: 'Sinal Contrato (30%)', amount: 55500 },
-      { id: 'rec-2', date: '2026-11-20', description: 'Medição Estrutura', amount: 45000 }
+      { id: 'rec-1', date: '2026-10-16', description: 'Entrada Contrato (30%)', amount: 43500 },
+      { id: 'rec-2', date: '2026-11-18', description: 'Medição Concretagem', amount: 35000 }
     ],
-    attachments: { contract: 'Contrato_Mooca_Assinado.pdf', budget: 'Orcamento_Lazertec_v2.pdf', projects: 'Projeto_Estrutural.pdf' },
-    laborGroups: [...CONTRACTORS],
+    attachments: {
+      contract: 'Contrato_Mooca_Assinado.pdf',
+      budget: 'Orcamento_Aprovado_v3.pdf',
+      projects: 'Projeto_Estrutural_Hidraulico_Mooca.pdf'
+    },
+    attachmentFiles: {},
+    laborGroups: ['Civil / Estrutura', 'Hidráulica / Elétrica', 'Impermeabilização', 'Revestimento'],
     laborBudgets: {
-      'Civil / Alvenaria': 38000,
-      'Hidráulica': 9500,
-      'Elétrica': 5500,
-      'Revestimento / Vinil': 14000,
-      'Acabamento / Pedras': 8000
+      'Civil / Estrutura': 28000,
+      'Hidráulica / Elétrica': 8500,
+      'Impermeabilização': 5200,
+      'Revestimento': 9800
     },
     laborContractors: {
-      'Civil / Alvenaria': 'Mestre João Silva',
-      'Hidráulica': 'HidroTech SP',
-      'Elétrica': 'Marcos Elétrica',
-      'Revestimento / Vinil': 'Equipe Azulejo Sul',
-      'Acabamento / Pedras': 'Mestre João Silva'
+      'Civil / Estrutura': 'Mestre João Obras',
+      'Hidráulica / Elétrica': 'Equipe TechPool',
+      'Impermeabilização': 'ImperMax',
+      'Revestimento': 'Mestre João Obras'
     },
     laborDates: {
-      'Civil / Alvenaria': { start: '2026-10-20', end: '2026-12-10' },
-      'Hidráulica': { start: '2026-12-01', end: '2026-12-20' }
+      'Civil / Estrutura': { start: '2026-10-20', end: '2026-11-25' },
+      'Hidráulica / Elétrica': { start: '2026-11-26', end: '2026-12-18' }
     },
-    laborAdditives: [],
+    laborAdditives: [
+      { id: 'la-1', date: '2026-11-12', group: 'Civil / Estrutura', type: 'aditivo', amount: 2500, reference: 'Escavação extra de solo argiloso' }
+    ],
     laborPayments: [
-      { id: 'lp-1', date: '2026-11-02', contractor: 'Civil / Alvenaria', description: 'Escavação e radier', amount: 15000 },
-      { id: 'lp-2', date: '2026-11-25', contractor: 'Civil / Alvenaria', description: 'Concretagem paredes', amount: 12000 },
-      { id: 'lp-3', date: '2026-12-05', contractor: 'Hidráulica', description: 'Tubulação espera', amount: 4000 }
+      { id: 'lp-1', date: '2026-11-05', group: 'Civil / Estrutura', description: 'Medição 1 - Fundação e Armação', amount: 14000 },
+      { id: 'lp-2', date: '2026-11-28', group: 'Civil / Estrutura', description: 'Medição 2 - Concretagem', amount: 10000 },
+      { id: 'lp-3', date: '2026-12-05', group: 'Hidráulica / Elétrica', description: 'Adiantamento tubulação', amount: 4000 }
     ],
     materials: [
-      { id: 'mat-1', date: '2026-10-22', item: 'Aço CA-50 10mm e 8mm', supplier: 'Gerdau SP', status: 'Entregue', total: 14200 },
-      { id: 'mat-2', date: '2026-11-18', item: 'Concreto Usinado FCK 30 + Bomba', supplier: 'Polimix', status: 'Entregue', total: 11800 },
-      { id: 'mat-3', date: '2026-12-10', item: 'Revestimento Pedra Hijau 48m²', supplier: 'Palimanan', status: 'A Comprar', total: 16500 }
+      { id: 'mat-1', date: '2026-10-22', item: 'Aço CA-50 10mm e 8mm (1.2t)', supplier: 'Gerdau', status: 'Entregue', total: 9600 },
+      { id: 'mat-2', date: '2026-11-15', item: 'Concreto Usinado FCK 30 (18m³)', supplier: 'Polimix', status: 'Entregue', total: 11400 },
+      { id: 'mat-3', date: '2026-12-10', item: 'Revestimento Pedra Hijau 55m²', supplier: 'Palimanan', status: 'A Comprar', total: 13200 }
     ],
     equipment: [
-      { id: 'eq-1', date: '2026-12-02', item: 'Motobomba 1CV + Filtro Areia', supplier: 'Sodramar', status: 'Comprado Não Entregue', total: 4800 },
-      { id: 'eq-2', date: '2026-12-10', item: 'Trocador de Calor Inverter', supplier: 'Nautilus', status: 'A Comprar', total: 11900 }
+      { id: 'eq-1', date: '2026-11-25', item: 'Filtro + Motobomba 1CV + Quadro', supplier: 'Sodramar', status: 'Comprado Não Entregue', total: 6800 },
+      { id: 'eq-2', date: '2026-12-10', item: 'Trocador de Calor Inverter 60k BTU', supplier: 'Nautilus', status: 'A Comprar', total: 12900 }
     ],
-    checklist: DEFAULT_CHECKLIST_ITEMS.map((c, i) => ({
-      ...c,
-      done: i < 3,
-      checker: i < 3 ? 'Eng. Roberto' : '',
-      date: i < 3 ? '2026-11-15' : ''
-    })),
+    checklist: [
+      { id: 'ck-1', stage: 'Pré-Obra', text: 'Gabarito conferido com projeto arquitetônico', done: true, checker: 'Eng. Roberto', date: '2026-10-18' },
+      { id: 'ck-2', stage: 'Estrutura', text: 'Armação dupla e espaçadores aprovados', done: true, checker: 'Eng. Roberto', date: '2026-11-12' },
+      { id: 'ck-3', stage: 'Instalações', text: 'Teste de pressão na rede hidráulica', done: false, checker: '', date: '' }
+    ],
     invoices: [
-      { id: 'nf-1', date: '2026-10-16', type: 'servico', number: 'NFS-1042', description: 'Sinal Obra', amount: 55500, taxAmount: 3330, attachment: '' }
+      { id: 'nf-1', date: '2026-10-20', type: 'servico', number: 'NFS-1042', description: 'Parcela 1 - Execução Estrutural', amount: 43500, taxAmount: 3480, attachment: 'NFS_1042.pdf' }
     ],
     andamentoHistorico: [
-      { id: 'and-1', date: '2026-12-08', stage: 'Estrutura / Concreto Armado', description: 'Cura úmida concluída; início da impermeabilização.' },
-      { id: 'and-2', date: '2026-11-18', stage: 'Armação / Ferragem', description: 'Conferência da ferragem dupla aprovada.' }
+      { id: 'and-1', date: '2026-12-08', stage: 'Hidráulica / Elétrica', description: 'Passagem das tubulações de retorno, ralo de fundo e pontos de LED.' },
+      { id: 'and-2', date: '2026-11-16', stage: 'Concretagem', description: 'Concretagem monolítica concluída com bomba lança.' }
     ]
   },
   {
     id: 'obra-alphaville-02',
-    nickname: 'Cond. Alphaville Residencial 2',
+    nickname: 'Casa Alphaville Res. 10',
     client: 'Fernanda & Marcelo Costa',
-    address: 'Alameda das Acácias, 88',
+    address: 'Al. das Acácias, 412',
     neighborhood: 'Alphaville - Barueri',
-    poolType: 'Borda Infinita + Spa Integrado',
-    dimensions: '10,0m x 4,5m',
-    channel: 'Arquiteta Parceira',
+    poolType: 'Borda Infinita em Concreto Armado',
+    dimensions: '10,0m x 4,5m x 1,45m',
+    channel: 'Arquiteto Parceiro',
     manager: 'Eng. Roberto',
-    notes: 'Automação via celular + Prainha com hidro.',
-    stage: 'Revestimento / Acabamento',
+    notes: 'Borda infinita com reservatório de compensação de 2.500L.',
+    stage: 'Impermeabilização',
     startDate: '2026-09-01',
-    dueDate: '2026-12-05',
-    saleValue: 265000,
-    taxRate: 6,
+    dueDate: '2026-12-01',
+    deadlineDays: 91,
+    deadlineType: 'corridos',
+    baseSale: 210000,
+    taxRate: 8,
     saleAdditives: [],
     receipts: [
-      { id: 'rec-21', date: '2026-09-01', description: 'Entrada', amount: 90000 },
-      { id: 'rec-22', date: '2026-10-20', description: 'Estrutura Concluída', amount: 85000 },
-      { id: 'rec-23', date: '2026-11-28', description: 'Impermeabilização', amount: 45000 }
+      { id: 'rec-a1', date: '2026-09-05', description: 'Entrada (35%)', amount: 73500 },
+      { id: 'rec-a2', date: '2026-10-25', description: 'Medição Estrutura', amount: 63000 }
     ],
-    attachments: { contract: 'Contrato_Alphaville.pdf', budget: 'Orcamento_Alpha.pdf', projects: '' },
-    laborGroups: [...CONTRACTORS],
+    attachments: {
+      contract: 'Contrato_Alphaville10.pdf',
+      budget: 'Orcamento_Alphaville10.pdf',
+      projects: 'Projeto_BordaInfinita_R02.pdf'
+    },
+    attachmentFiles: {},
+    laborGroups: ['Civil / Estrutura', 'Hidráulica / Elétrica', 'Impermeabilização', 'Revestimento'],
     laborBudgets: {
-      'Civil / Alvenaria': 52000,
-      'Hidráulica': 14000,
-      'Elétrica': 8500,
-      'Revestimento / Vinil': 22000
+      'Civil / Estrutura': 42000,
+      'Hidráulica / Elétrica': 12000,
+      'Impermeabilização': 8500,
+      'Revestimento': 14500
     },
     laborContractors: {
-      'Civil / Alvenaria': 'Mestre João Silva',
-      'Hidráulica': 'HidroTech SP',
-      'Elétrica': 'Marcos Elétrica',
-      'Revestimento / Vinil': 'Equipe Azulejo Sul'
+      'Civil / Estrutura': 'Mestre João Obras',
+      'Hidráulica / Elétrica': 'Equipe TechPool',
+      'Impermeabilização': 'ImperMax',
+      'Revestimento': 'Acabamentos SP'
     },
     laborDates: {
-      'Civil / Alvenaria': { start: '2026-09-05', end: '2026-10-25' },
-      'Revestimento / Vinil': { start: '2026-11-25', end: '2026-12-18' }
+      'Civil / Estrutura': { start: '2026-09-05', end: '2026-10-20' },
+      'Impermeabilização': { start: '2026-11-20', end: '2026-12-15' }
     },
     laborAdditives: [],
     laborPayments: [
-      { id: 'lp-21', date: '2026-10-10', contractor: 'Civil / Alvenaria', description: 'Medição Estrutura', amount: 48000 },
-      { id: 'lp-22', date: '2026-11-12', contractor: 'Hidráulica', description: 'Casa de máquinas e spa', amount: 11000 }
+      { id: 'lp-a1', date: '2026-10-18', group: 'Civil / Estrutura', description: 'Conclusão estrutura e borda', amount: 38000 },
+      { id: 'lp-a2', date: '2026-11-15', group: 'Hidráulica / Elétrica', description: 'Tubulação casa de máquinas', amount: 9000 }
     ],
     materials: [
-      { id: 'mat-21', date: '2026-09-10', item: 'Aço e Concreto Usinado', supplier: 'Votorantim', status: 'Entregue', total: 36500 },
-      { id: 'mat-22', date: '2026-11-20', item: 'Argamassa ACIII + Rejunte Epóxi', supplier: 'Quartzolit', status: 'Entregue', total: 7400 }
+      { id: 'mat-a1', date: '2026-09-12', item: 'Aço e Concreto Estrutural', supplier: 'Votorantim', status: 'Entregue', total: 29500 },
+      { id: 'mat-a2', date: '2026-11-22', item: 'Argamassa Polimérica + Tela', supplier: 'Viapol', status: 'Entregue', total: 7400 },
+      { id: 'mat-a3', date: '2026-12-09', item: 'Pastilha Porcelana Azul 75m²', supplier: 'Atlas', status: 'A Comprar', total: 14800 }
     ],
     equipment: [
-      { id: 'eq-21', date: '2026-11-15', item: 'Kit Automação + Clorador Salino', supplier: 'Sodramar', status: 'Entregue', total: 14200 }
+      { id: 'eq-a1', date: '2026-11-10', item: 'Conjunto Filtração + Automação Wi-Fi', supplier: 'Sodramar', status: 'Entregue', total: 13500 }
     ],
-    checklist: DEFAULT_CHECKLIST_ITEMS.map((c, i) => ({
-      ...c,
-      done: i < 5,
-      checker: i < 5 ? 'Eng. Roberto' : '',
-      date: i < 5 ? '2026-11-28' : ''
-    })),
+    checklist: [
+      { id: 'ck-a1', stage: 'Estrutura', text: 'Nivelamento a laser da borda infinita', done: true, checker: 'Eng. Roberto', date: '2026-10-20' },
+      { id: 'ck-a2', stage: 'Acabamento', text: 'Teste de estanqueidade 72h após impermeabilização', done: false, checker: '', date: '' }
+    ],
     invoices: [
-      { id: 'nf-21', date: '2026-09-05', type: 'servico', number: 'NFS-1020', description: 'Medição 1', amount: 90000, taxAmount: 5400, attachment: '' }
+      { id: 'nf-a1', date: '2026-09-10', type: 'servico', number: 'NFS-1028', description: 'Parcela 1 Obra', amount: 73500, taxAmount: 5880, attachment: '' }
     ],
     andamentoHistorico: [
-      { id: 'and-21', date: '2026-12-09', stage: 'Revestimento / Acabamento', description: 'Assentamento de pastilhas na borda infinita.' }
+      { id: 'and-a1', date: '2026-12-09', stage: 'Impermeabilização', description: 'Aplicação da 3ª demão cruzada com tela de poliéster.' }
     ]
   }
 ];
 
 const INITIAL_CONTRACTOR_LEDGER_PAYMENTS = [
-  { id: 'cp-1', date: '2026-12-04', contractorName: 'Mestre João Silva', description: 'Adiantamento semanal equipe civil', amount: 6500 }
+  { id: 'cp-1', date: '2026-11-05', contractorName: 'Mestre João Obras', description: 'Transferência Pix - Medição quinzenal', amount: 14000 },
+  { id: 'cp-2', date: '2026-11-28', contractorName: 'Mestre João Obras', description: 'Pix - Concretagem Mooca', amount: 10000 }
 ];
 
 // ============================================================================
-// MINI GRÁFICO CIRCULAR (SVG) PARA RESUMO DAS OBRAS
+// COMPONENTE GRÁFICO CIRCULAR MINI (SVG PURO)
 // ============================================================================
-function MiniRing({ pct = 0, color = '#00A2C9', label, sublabel }) {
+function MiniRing({ pct = 0, color = '#0050A5', label, sublabel }) {
   const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
   const r = 18;
-  const circ = 2 * Math.PI * r;
-  const offset = circ - (clamped / 100) * circ;
+  const c = 2 * Math.PI * r;
+  const offset = c - (clamped / 100) * c;
 
   return (
-    <div className="flex flex-col items-center text-center">
-      <div className="relative w-12 h-12 flex items-center justify-center">
-        <svg className="w-12 h-12 -rotate-90" viewBox="0 0 44 44">
-          <circle cx="22" cy="22" r={r} fill="none" stroke="#e2e8f0" strokeWidth="4" />
+    <div className="flex flex-col items-center justify-center leading-tight">
+      <div className="relative w-11 h-11 flex items-center justify-center">
+        <svg className="w-11 h-11 -rotate-90" viewBox="0 0 44 44">
+          <circle cx="22" cy="22" r={r} fill="none" stroke="#e2e8f0" strokeWidth="4.5" />
           <circle
             cx="22"
             cy="22"
             r={r}
             fill="none"
             stroke={color}
-            strokeWidth="4"
-            strokeDasharray={circ}
-            strokeDashoffset={offset}
+            strokeWidth="4.5"
             strokeLinecap="round"
+            strokeDasharray={c}
+            strokeDashoffset={offset}
           />
         </svg>
-        <span className="absolute text-[10px] font-black text-slate-800">{Math.round(clamped)}%</span>
+        <span className="absolute text-[10px] font-black text-slate-900">{Math.round(clamped)}%</span>
       </div>
-      <div className="text-[9px] font-bold text-slate-600 leading-tight mt-0.5">{label}</div>
-      {sublabel && <div className="text-[9px] font-black text-slate-900 truncate max-w-full">{sublabel}</div>}
+      <div className="text-[9px] font-black text-slate-700 mt-0.5 truncate max-w-full">{label}</div>
+      {sublabel && <div className="text-[8.5px] font-bold text-slate-500 truncate max-w-full">{sublabel}</div>}
+    </div>
+  );
+}
+
+// ============================================================================
+// MODAL DE VISUALIZAÇÃO DE ANEXOS (PROJETO, CONTRATO E ORÇAMENTO)
+// ============================================================================
+function AttachmentPreviewModal({ docInfo, onClose, onAttachFile }) {
+  if (!docInfo) return null;
+  const { label, field, name, fileData } = docInfo;
+  const url = fileData?.dataUrl || fileData?.blobUrl || '';
+  const mime = fileData?.type || '';
+  const isImage = mime.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(name || '');
+  const isPdf = mime === 'application/pdf' || /\.pdf$/i.test(name || '');
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-white rounded-xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-300">
+        <div className="px-3 py-2 bg-[#041028] text-white flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">{label}</div>
+            <h3 className="text-xs sm:text-sm font-black truncate">{name || 'Arquivo anexado'}</h3>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {url && (
+              <a
+                href={url}
+                download={name || 'anexo'}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[11px] font-black bg-[#007B9E] hover:bg-[#006482] text-white px-2.5 py-1 rounded flex items-center gap-1"
+              >
+                <Download className="w-3.5 h-3.5" /> Baixar / Abrir
+              </a>
+            )}
+            <button type="button" onClick={onClose} className="text-slate-300 hover:text-white p-1">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="p-2.5 bg-slate-100 flex-1 overflow-auto flex flex-col items-center justify-center min-h-[260px]">
+          {url ? (
+            isImage ? (
+              <img
+                src={url}
+                alt={name}
+                className="max-w-full max-h-[72vh] object-contain rounded border border-slate-300 bg-white shadow-sm"
+              />
+            ) : isPdf ? (
+              <div className="w-full space-y-2">
+                <iframe
+                  src={url}
+                  title={name}
+                  className="w-full h-[65vh] rounded border border-slate-300 bg-white"
+                />
+                <div className="text-center text-[11px] text-slate-600">
+                  No celular, se o PDF não abrir embutido, toque em <strong>Baixar / Abrir</strong> no topo.
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white border border-slate-300 rounded-lg p-5 text-center space-y-2 max-w-sm">
+                <FileText className="w-8 h-8 text-[#0050A5] mx-auto" />
+                <div className="text-xs font-black text-slate-900">{name}</div>
+                <p className="text-[11px] text-slate-600">
+                  Este formato não possui pré-visualização direta no navegador. Use o botão abaixo para abrir ou baixar.
+                </p>
+                <a
+                  href={url}
+                  download={name || 'anexo'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-black bg-[#0050A5] text-white px-3 py-1.5 rounded-lg"
+                >
+                  <Download className="w-3.5 h-3.5" /> Baixar Arquivo
+                </a>
+              </div>
+            )
+          ) : (
+            <div className="bg-white border border-slate-300 rounded-lg p-5 text-center space-y-2.5 max-w-md">
+              <FileText className="w-8 h-8 text-amber-600 mx-auto" />
+              <div className="text-xs font-black text-slate-900">{name}</div>
+              <p className="text-[11px] text-slate-600 leading-snug">
+                Apenas o nome deste arquivo foi registrado anteriormente (sem o conteúdo salvo). Selecione o arquivo novamente para visualizar aqui no aplicativo.
+              </p>
+              {onAttachFile && (
+                <label className="inline-flex items-center gap-1.5 text-xs font-black bg-[#0050A5] hover:bg-[#003f82] text-white px-3 py-1.5 rounded-lg cursor-pointer">
+                  <Paperclip className="w-3.5 h-3.5" /> Carregar arquivo para visualizar
+                  <input
+                    type="file"
+                    accept="image/*,.pdf,.dwg,.dxf,.doc,.docx,.xls,.xlsx"
+                    className="hidden"
+                    onChange={(e) => {
+                      onAttachFile(field, e);
+                      onClose();
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -532,701 +674,313 @@ function MiniRing({ pct = 0, color = '#00A2C9', label, sublabel }) {
 // ============================================================================
 function DrillDownModal({ metricKey, projects, singleProject, onClose, onJumpToProjectTab }) {
   const [selectedProjId, setSelectedProjId] = useState(singleProject ? singleProject.id : null);
-  const [selectedCat, setSelectedCat] = useState(null);
+  const [selectedCategory, setSelectedCategory] = useState(null);
 
   const scopeProjects = singleProject ? [singleProject] : projects;
-  const currentProj = scopeProjects.find((p) => p.id === selectedProjId) || null;
+  const currentProject = scopeProjects.find((p) => p.id === selectedProjId) || null;
 
   const titles = {
     venda_bruta: 'Composição: Venda Bruta',
     recebido: 'Composição: Recebido',
     saldo_receber: 'Composição: Saldo a Receber',
-    custos_atuais: 'Composição: Custos Atuais',
-    custos_previstos: 'Composição: Custos Previstos',
-    total_custos: 'Composição: Total de Custos',
+    custos_atuais: 'Composição: Custos Atuais (Realizados)',
+    custos_previstos: 'Composição: Custos Previstos (Restantes)',
+    total_custos: 'Composição: Total de Custos (Atual + Previsto)',
     saldo_obras_real: 'Composição: Saldo Obras Real (A Receber − Previstos)',
     margem_pct: 'Composição: % Margem (Faturado / Total de Custos)',
-    prazo: 'Composição: % Prazo & Cronograma'
+    prazo: 'Composição: % Prazo e Andamento'
   };
 
-  const getProjMetricDisplay = (p) => {
+  const getProjectMetricValue = (p) => {
     const m = calcProjectMetrics(p);
     switch (metricKey) {
-      case 'venda_bruta':
-        return formatBRL(m.grossSale);
-      case 'recebido':
-        return `${formatBRL(m.received)} (${m.pctReceived.toFixed(0)}%)`;
-      case 'saldo_receber':
-        return formatBRL(m.balanceToReceive);
-      case 'custos_atuais':
-        return formatBRL(m.actualCosts);
-      case 'custos_previstos':
-        return formatBRL(m.forecastCosts);
-      case 'total_custos':
-        return formatBRL(m.totalCosts);
-      case 'saldo_obras_real':
-        return formatBRL(m.balanceToReceive - m.forecastCosts);
-      case 'margem_pct': {
-        const mg = m.totalCosts > 0 ? (m.received / m.totalCosts) * 100 : 0;
-        return `${mg.toFixed(1).replace('.', ',')}%`;
-      }
-      case 'prazo':
-        return `${m.pctSchedule}%${m.isOverdue ? ` (Atraso ${m.daysOverdue}d)` : ''}`;
-      default:
-        return '—';
+      case 'venda_bruta': return formatBRL(m.grossSale);
+      case 'recebido': return `${formatBRL(m.received)} (${m.pctReceived.toFixed(0)}%)`;
+      case 'saldo_receber': return formatBRL(m.balanceToReceive);
+      case 'custos_atuais': return formatBRL(m.actualCosts);
+      case 'custos_previstos': return formatBRL(m.forecastCosts);
+      case 'total_custos': return formatBRL(m.totalCosts);
+      case 'saldo_obras_real': return formatBRL(m.balanceToReceive - m.forecastCosts);
+      case 'margem_pct': return `${(m.totalCosts > 0 ? (m.received / m.totalCosts) * 100 : 0).toFixed(1).replace('.', ',')}%`;
+      case 'prazo': return `${m.pctSchedule}% ${m.isOverdue ? `(Atraso ${m.daysOverdue}d)` : ''}`;
+      default: return '—';
     }
   };
 
   const getCategoriesForProject = (p) => {
     const m = calcProjectMetrics(p);
-    if (metricKey === 'venda_bruta' || metricKey === 'recebido' || metricKey === 'saldo_receber') {
+    if (metricKey === 'venda_bruta') {
       return [
+        { id: 'base', label: 'Contrato Base', val: m.baseSale, tab: 'venda', items: [{ id: 'base-1', date: p.startDate, desc: 'Valor Base de Contrato', sub: p.client, amount: m.baseSale }] },
         {
-          key: 'contrato',
-          label: 'Contrato Base & Aditivos da Venda',
-          value: formatBRL(m.grossSale),
+          id: 'aditivos',
+          label: 'Aditivos / Deduções da Venda',
+          val: m.saleAdditives,
           tab: 'venda',
-          records: [
-            { id: 'base', date: p.startDate, title: 'Valor Contrato Base', sub: p.client || 'Cliente', amount: m.baseSale },
-            ...(p.saleAdditives || []).map((a) => ({
-              id: a.id,
-              date: a.date,
-              title: a.reference,
-              sub: a.type === 'deducao' ? 'Dedução' : 'Aditivo',
-              amount: a.type === 'deducao' ? -a.amount : a.amount
-            }))
-          ]
-        },
-        {
-          key: 'recebimentos',
-          label: 'Parcelas Recebidas',
-          value: formatBRL(m.received),
-          tab: 'venda',
-          records: (p.receipts || []).map((r) => ({
-            id: r.id,
-            date: r.date,
-            title: r.description,
-            sub: 'Recebimento',
-            amount: r.amount
+          items: (p.saleAdditives || []).map((a) => ({
+            id: a.id,
+            date: a.date,
+            desc: a.reference,
+            sub: a.type === 'deducao' ? 'Dedução' : 'Aditivo',
+            amount: a.type === 'deducao' ? -(Number(a.amount) || 0) : Number(a.amount) || 0
           }))
         }
       ];
     }
-
+    if (metricKey === 'recebido' || metricKey === 'saldo_receber') {
+      return [
+        {
+          id: 'receipts',
+          label: 'Parcelas Recebidas do Cliente',
+          val: m.received,
+          tab: 'venda',
+          items: (p.receipts || []).map((r) => ({ id: r.id, date: r.date, desc: r.description, sub: 'Recebimento', amount: Number(r.amount) || 0 }))
+        },
+        {
+          id: 'saldo',
+          label: 'Saldo Restante a Receber',
+          val: m.balanceToReceive,
+          tab: 'venda',
+          items: [{ id: 'bal', date: p.dueDate, desc: `Venda Bruta (${formatBRL(m.grossSale)}) − Recebido (${formatBRL(m.received)})`, sub: 'Saldo', amount: m.balanceToReceive }]
+        }
+      ];
+    }
     if (metricKey === 'custos_atuais') {
       return [
         {
-          key: 'mat_real',
-          label: 'Materiais Realizados (Comprados/Entregues)',
-          value: formatBRL(m.matActual),
+          id: 'mat',
+          label: 'Materiais (Comprados / Entregues)',
+          val: m.matActual,
           tab: 'materiais',
-          records: (p.materials || [])
-            .filter((x) => x.status !== 'A Comprar')
-            .map((x) => ({ id: x.id, date: x.date, title: x.item, sub: `${x.supplier || 'Sem forn.'} • ${x.status}`, amount: x.total }))
+          items: (p.materials || []).filter((i) => i.status !== 'A Comprar').map((i) => ({ id: i.id, date: i.date, desc: i.item, sub: `${i.supplier || 'Sem forn.'} • ${i.status}`, amount: Number(i.total) || 0 }))
         },
         {
-          key: 'eq_real',
-          label: 'Equipamentos Realizados',
-          value: formatBRL(m.eqActual),
+          id: 'eq',
+          label: 'Equipamentos (Comprados / Entregues)',
+          val: m.eqActual,
           tab: 'equipamentos',
-          records: (p.equipment || [])
-            .filter((x) => x.status !== 'A Comprar')
-            .map((x) => ({ id: x.id, date: x.date, title: x.item, sub: `${x.supplier || 'Sem forn.'} • ${x.status}`, amount: x.total }))
+          items: (p.equipment || []).filter((i) => i.status !== 'A Comprar').map((i) => ({ id: i.id, date: i.date, desc: i.item, sub: `${i.supplier || 'Sem forn.'} • ${i.status}`, amount: Number(i.total) || 0 }))
         },
         {
-          key: 'mdo_real',
-          label: 'Mão de Obra Paga',
-          value: formatBRL(m.laborPaid),
+          id: 'mdo',
+          label: 'Mão de Obra (Pagamentos Realizados)',
+          val: m.laborPaid,
           tab: 'mdo',
-          records: (p.laborPayments || []).map((lp) => ({
-            id: lp.id,
-            date: lp.date,
-            title: lp.description,
-            sub: lp.contractor,
-            amount: lp.amount
-          }))
+          items: (p.laborPayments || []).map((lp) => ({ id: lp.id, date: lp.date, desc: lp.description || lp.group, sub: lp.group, amount: Number(lp.amount) || 0 }))
         }
       ];
     }
-
     if (metricKey === 'custos_previstos') {
       const groups = getProjectLaborGroups(p);
       return [
         {
-          key: 'mat_prev',
+          id: 'mat_prev',
           label: 'Materiais A Comprar',
-          value: formatBRL(m.matForecast),
+          val: m.matForecast,
           tab: 'materiais',
-          records: (p.materials || [])
-            .filter((x) => x.status === 'A Comprar')
-            .map((x) => ({ id: x.id, date: x.date, title: x.item, sub: x.supplier || 'A Comprar', amount: x.total }))
+          items: (p.materials || []).filter((i) => i.status === 'A Comprar').map((i) => ({ id: i.id, date: i.date, desc: i.item, sub: i.supplier || 'A Comprar', amount: Number(i.total) || 0 }))
         },
         {
-          key: 'eq_prev',
+          id: 'eq_prev',
           label: 'Equipamentos A Comprar',
-          value: formatBRL(m.eqForecast),
+          val: m.eqForecast,
           tab: 'equipamentos',
-          records: (p.equipment || [])
-            .filter((x) => x.status === 'A Comprar')
-            .map((x) => ({ id: x.id, date: x.date, title: x.item, sub: x.supplier || 'A Comprar', amount: x.total }))
+          items: (p.equipment || []).filter((i) => i.status === 'A Comprar').map((i) => ({ id: i.id, date: i.date, desc: i.item, sub: i.supplier || 'A Comprar', amount: Number(i.total) || 0 }))
         },
         {
-          key: 'mdo_prev',
+          id: 'mdo_prev',
           label: 'Saldo a Pagar de Mão de Obra',
-          value: formatBRL(m.laborForecast),
+          val: m.laborForecast,
           tab: 'mdo',
-          records: groups
-            .map((g) => ({ g, b: calcContractorBudget(p, g) }))
-            .filter(({ b }) => b.balance > 0)
-            .map(({ g, b }) => ({
-              id: g,
-              date: '',
-              title: g,
-              sub: p.laborContractors?.[g] || 'Empreiteiro não definido',
+          items: groups.map((g) => {
+            const b = calcContractorBudget(p, g);
+            return {
+              id: `g-${g}`,
+              date: p.laborDates?.[g]?.end || p.dueDate,
+              desc: `${g}${p.laborContractors?.[g] ? ` (${p.laborContractors[g]})` : ''}`,
+              sub: `Orç. ${formatCompactBRL(b.totalBudget)} − Pago ${formatCompactBRL(b.paid)}`,
               amount: b.balance
-            }))
+            };
+          }).filter((x) => x.amount > 0)
         }
       ];
     }
-
-    if (metricKey === 'prazo') {
+    if (metricKey === 'total_custos') {
       return [
-        {
-          key: 'checklist',
-          label: `Checklists (${m.checklistDone}/${m.checklistTotal})`,
-          value: `${m.pctChecklist}%`,
-          tab: 'checklist',
-          records: (p.checklist || []).map((c) => ({
-            id: c.id,
-            date: c.date,
-            title: `${c.done ? '✓ ' : '○ '}${c.text}`,
-            sub: `${c.stage}${c.checker ? ` • ${c.checker}` : ''}`,
-            amount: null
-          }))
-        },
-        {
-          key: 'andamento',
-          label: 'Histórico de Andamento por Data',
-          value: `${(p.andamentoHistorico || []).length} reg.`,
-          tab: 'onepage',
-          records: (p.andamentoHistorico || []).map((h) => ({
-            id: h.id,
-            date: h.date,
-            title: h.stage,
-            sub: h.description || 'Sem descrição',
-            amount: null
-          }))
-        }
+        { id: 'c_at', label: 'Custos Atuais (Realizados)', val: m.actualCosts, tab: 'dre', items: [{ id: 'a1', date: '', desc: 'Materiais Realizados', sub: 'Materiais', amount: m.matActual }, { id: 'a2', date: '', desc: 'Equipamentos Realizados', sub: 'Equipamentos', amount: m.eqActual }, { id: 'a3', date: '', desc: 'Mão de Obra Paga', sub: 'MDO', amount: m.laborPaid }] },
+        { id: 'c_pr', label: 'Custos Previstos (Restantes)', val: m.forecastCosts, tab: 'dre', items: [{ id: 'p1', date: '', desc: 'Materiais + Equipamentos A Comprar', sub: 'Suprimentos', amount: m.materialEquipForecast }, { id: 'p2', date: '', desc: 'Saldo Mão de Obra', sub: 'MDO', amount: m.laborForecast }] }
       ];
     }
-
-    // total_custos, saldo_obras_real, margem_pct
+    if (metricKey === 'saldo_obras_real') {
+      return [
+        { id: 'sr', label: '(+) Saldo a Receber', val: m.balanceToReceive, tab: 'venda', items: [{ id: 'sr1', date: p.dueDate, desc: 'Saldo a Receber do Cliente', sub: p.client, amount: m.balanceToReceive }] },
+        { id: 'cp', label: '(-) Custos Previstos', val: -m.forecastCosts, tab: 'dre', items: [{ id: 'cp1', date: '', desc: 'Prev. Materiais + Equipamentos', sub: 'A Comprar', amount: -m.materialEquipForecast }, { id: 'cp2', date: '', desc: 'Prev. Saldo MDO', sub: 'Empreiteiros', amount: -m.laborForecast }] }
+      ];
+    }
+    if (metricKey === 'margem_pct') {
+      return [
+        { id: 'fat', label: 'Total Faturado / Recebido', val: m.received, tab: 'venda', items: (p.receipts || []).map((r) => ({ id: r.id, date: r.date, desc: r.description, sub: 'Recebimento', amount: Number(r.amount) || 0 })) },
+        { id: 'tc', label: 'Total de Custos (Atual + Previsto)', val: m.totalCosts, tab: 'dre', items: [{ id: 'tc1', date: '', desc: 'Custos Atuais', sub: 'Realizado', amount: m.actualCosts }, { id: 'tc2', date: '', desc: 'Custos Previstos', sub: 'Restante', amount: m.forecastCosts }] }
+      ];
+    }
+    // prazo
     return [
       {
-        key: 'resumo_fin',
-        label: 'Resumo Financeiro da Obra',
-        value: getProjMetricDisplay(p),
-        tab: 'dre',
-        records: [
-          { id: 'r1', date: '', title: 'Venda Bruta', sub: 'Contrato + Aditivos', amount: m.grossSale },
-          { id: 'r2', date: '', title: 'Recebido (Faturado)', sub: `${m.pctReceived.toFixed(1)}% da venda`, amount: m.received },
-          { id: 'r3', date: '', title: 'Saldo a Receber', sub: 'A receber do cliente', amount: m.balanceToReceive },
-          { id: 'r4', date: '', title: 'Custos Atuais (Realizados)', sub: 'Mat + Equip + MDO paga', amount: m.actualCosts },
-          { id: 'r5', date: '', title: 'Custos Previstos', sub: 'A Comprar + Saldo MDO', amount: m.forecastCosts },
-          { id: 'r6', date: '', title: 'Total de Custos', sub: 'Atuais + Previstos', amount: m.totalCosts },
-          { id: 'r7', date: '', title: 'Saldo Obras Real', sub: 'Saldo a Receber − Custos Previstos', amount: m.balanceToReceive - m.forecastCosts }
+        id: 'crono',
+        label: `Cronograma (${m.daysElapsed}d de ${m.daysTotal}d)`,
+        val: null,
+        customRight: `${m.pctSchedule}%`,
+        tab: 'venda',
+        items: [
+          { id: 'cr1', date: p.startDate, desc: 'Início da Obra', sub: 'Prazo Acordado', customRight: formatDateBR(p.startDate) },
+          { id: 'cr2', date: p.dueDate, desc: 'Previsão de Término', sub: m.isOverdue ? `Atraso de ${m.daysOverdue} dias` : 'Dentro do prazo', customRight: formatDateBR(p.dueDate) }
         ]
+      },
+      {
+        id: 'check',
+        label: `Checklists (${m.checklistDone}/${m.checklistTotal})`,
+        val: null,
+        customRight: `${m.pctChecklist}%`,
+        tab: 'checklist',
+        items: (p.checklist || []).map((c) => ({
+          id: c.id,
+          date: c.date,
+          desc: c.text,
+          sub: `${c.stage}${c.checker ? ` • ${c.checker}` : ''}`,
+          customRight: c.done ? 'Concluído' : 'Pendente'
+        }))
       }
     ];
   };
 
-  const categories = currentProj ? getCategoriesForProject(currentProj) : [];
-  const activeCategoryObj = categories.find((c) => c.key === selectedCat) || null;
+  const categories = currentProject ? getCategoriesForProject(currentProject) : [];
+  const activeCat = categories.find((c) => c.id === selectedCategory) || null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-3">
-      <div className="bg-white rounded-xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
-        <div className="px-4 py-3 bg-[#041028] text-white flex items-center justify-between">
+    <div className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-2 sm:p-4">
+      <div className="bg-white rounded-xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-slate-300">
+        <div className="px-3 py-2 bg-[#041028] text-white flex items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-black">{titles[metricKey] || 'Detalhamento'}</h3>
-            <div className="text-[10px] text-cyan-200 flex items-center gap-1 mt-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (!singleProject) setSelectedProjId(null);
-                  setSelectedCat(null);
-                }}
-                className="hover:underline"
-              >
-                {singleProject ? singleProject.nickname : 'Todas as Obras'}
-              </button>
-              {currentProj && !singleProject && (
-                <>
-                  <span>›</span>
-                  <button type="button" onClick={() => setSelectedCat(null)} className="hover:underline">
-                    {currentProj.nickname}
-                  </button>
-                </>
-              )}
-              {activeCategoryObj && (
-                <>
-                  <span>›</span>
-                  <span className="font-bold text-white">{activeCategoryObj.label}</span>
-                </>
-              )}
-            </div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">Drill-Down Analítico</div>
+            <h3 className="text-xs sm:text-sm font-black">{titles[metricKey] || 'Detalhamento'}</h3>
           </div>
           <button type="button" onClick={onClose} className="text-slate-300 hover:text-white p-1">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-3 overflow-y-auto flex-1 space-y-2">
-          {/* Nível 1: Lista de Obras */}
-          {!currentProj && (
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
-              {scopeProjects.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => setSelectedProjId(p.id)}
-                  className="w-full px-3 py-2.5 flex items-center justify-between hover:bg-sky-50/60 transition text-left"
-                >
-                  <div>
-                    <div className="text-xs font-black text-slate-900">{p.nickname}</div>
-                    <div className="text-[10px] text-slate-500">{p.client || 'Sem cliente'} • {p.stage}</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-[#0050A5]">{getProjMetricDisplay(p)}</span>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
-                  </div>
-                </button>
-              ))}
-            </div>
+        {/* Breadcrumb */}
+        <div className="px-3 py-1.5 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center gap-1 text-[11px] font-bold text-slate-600">
+          {!singleProject && (
+            <button
+              type="button"
+              onClick={() => { setSelectedProjId(null); setSelectedCategory(null); }}
+              className={!currentProject ? 'text-[#0050A5] font-black' : 'hover:underline'}
+            >
+              Todas as Obras
+            </button>
           )}
-
-          {/* Nível 2: Categorias da Obra */}
-          {currentProj && !activeCategoryObj && (
-            <div className="space-y-2">
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
-                {categories.map((cat) => (
-                  <button
-                    key={cat.key}
-                    type="button"
-                    onClick={() => setSelectedCat(cat.key)}
-                    className="w-full px-3 py-2.5 flex items-center justify-between hover:bg-sky-50/60 transition text-left"
-                  >
-                    <div>
-                      <div className="text-xs font-black text-slate-900">{cat.label}</div>
-                      <div className="text-[10px] text-slate-500">{cat.records.length} registro(s)</div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-black text-[#0050A5]">{cat.value}</span>
-                      <ChevronRight className="w-4 h-4 text-slate-400" />
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
+          {currentProject && (
+            <>
+              {!singleProject && <ChevronRight className="w-3 h-3 text-slate-400" />}
+              <button
+                type="button"
+                onClick={() => setSelectedCategory(null)}
+                className={!activeCat ? 'text-[#0050A5] font-black' : 'hover:underline'}
+              >
+                {currentProject.nickname}
+              </button>
+            </>
           )}
+          {activeCat && (
+            <>
+              <ChevronRight className="w-3 h-3 text-slate-400" />
+              <span className="text-[#0050A5] font-black">{activeCat.label}</span>
+            </>
+          )}
+        </div>
 
-          {/* Nível 3: Registros Finais */}
-          {currentProj && activeCategoryObj && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
+        {/* Conteúdo dos Níveis */}
+        <div className="p-2.5 overflow-y-auto flex-1 space-y-1.5">
+          {!currentProject ? (
+            scopeProjects.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setSelectedProjId(p.id)}
+                className="w-full text-left px-3 py-2 rounded-lg border border-slate-200 hover:border-[#0050A5] hover:bg-blue-50/40 flex items-center justify-between gap-2 transition"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-slate-900 truncate">{p.nickname}</div>
+                  <div className="text-[10px] text-slate-500 truncate">{p.client || 'Sem cliente'} • {p.stage}</div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-xs font-black text-[#0050A5]">{getProjectMetricValue(p)}</span>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </div>
+              </button>
+            ))
+          ) : !activeCat ? (
+            categories.map((cat) => (
+              <div
+                key={cat.id}
+                className="px-3 py-2 rounded-lg border border-slate-200 hover:border-[#0050A5] hover:bg-blue-50/40 flex items-center justify-between gap-2 transition"
+              >
                 <button
                   type="button"
-                  onClick={() => setSelectedCat(null)}
-                  className="text-xs font-bold text-[#0050A5] hover:underline flex items-center gap-1"
+                  onClick={() => setSelectedCategory(cat.id)}
+                  className="flex-1 text-left flex items-center justify-between gap-2 min-w-0"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5" /> Voltar para categorias
+                  <span className="text-xs font-bold text-slate-900 truncate">{cat.label}</span>
+                  <span className="text-xs font-black text-[#0050A5] shrink-0">
+                    {cat.customRight || formatBRL(cat.val)}
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    onJumpToProjectTab(currentProj.id, activeCategoryObj.tab);
+                    onJumpToProjectTab(currentProject.id, cat.tab);
                     onClose();
                   }}
-                  className="text-[11px] font-black bg-[#0050A5] hover:bg-[#003f82] text-white px-2.5 py-1 rounded flex items-center gap-1"
+                  className="text-[10px] font-black px-2 py-1 rounded bg-slate-100 hover:bg-[#0050A5] hover:text-white text-slate-700 shrink-0"
                 >
-                  Editar na Obra <ExternalLink className="w-3 h-3" />
+                  Editar
                 </button>
               </div>
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
-                {activeCategoryObj.records.length === 0 ? (
-                  <div className="p-4 text-center text-xs text-slate-400">Nenhum registro encontrado nesta categoria.</div>
-                ) : (
-                  activeCategoryObj.records.map((rec) => (
-                    <div key={rec.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                      <div className="min-w-0">
-                        <div className="font-bold text-slate-800 truncate">{rec.title}</div>
-                        <div className="text-[10px] text-slate-500">
-                          {rec.date ? `${formatDateBR(rec.date)} • ` : ''}{rec.sub}
-                        </div>
-                      </div>
-                      {rec.amount !== null && rec.amount !== undefined && (
-                        <span className="font-black text-slate-900 shrink-0">{formatBRL(rec.amount)}</span>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
-// VISÃO GERAL: GESTÃO DE MÃO DE OBRA (CONTA-CORRENTE POR EMPREITEIRO)
-// ============================================================================
-function GestaoMaoDeObraView({
-  projects,
-  updateProjectById,
-  contractorPayments,
-  addContractorPayment,
-  deleteContractorPayment,
-  allContractorNames
-}) {
-  // Form 1: Lançar Pagamento / Medição (Débito) — apenas Data, Nome, Descrição e Valor
-  const [payDate, setPayDate] = useState(todayISO());
-  const [payName, setPayName] = useState('');
-  const [payDesc, setPayDesc] = useState('');
-  const [payAmount, setPayAmount] = useState('');
-
-  // Form 2: Lançar Valor de Obra / Aditivo (Crédito)
-  const [credProjId, setCredProjId] = useState(projects[0]?.id || '');
-  const [credGroup, setCredGroup] = useState('');
-  const [credDate, setCredDate] = useState(todayISO());
-  const [credRef, setCredRef] = useState('');
-  const [credAmount, setCredAmount] = useState('');
-
-  const [expandedContractor, setExpandedContractor] = useState(null);
-
-  const selectedCredProj = projects.find((p) => p.id === credProjId) || projects[0] || null;
-  const selectedCredGroups = selectedCredProj ? getProjectLaborGroups(selectedCredProj) : CONTRACTORS;
-
-  const handleAddDebit = (e) => {
-    e.preventDefault();
-    const val = parseFloat(payAmount);
-    if (!payName.trim() || !val || val <= 0) return;
-    addContractorPayment({
-      id: `cp-${Date.now()}`,
-      date: payDate || todayISO(),
-      contractorName: payName.trim(),
-      description: payDesc.trim() || 'Pagamento / Medição',
-      amount: val
-    });
-    setPayDesc('');
-    setPayAmount('');
-  };
-
-  const handleAddCredit = (e) => {
-    e.preventDefault();
-    const val = parseFloat(credAmount);
-    if (!selectedCredProj || !val || val <= 0) return;
-    const grp = credGroup || selectedCredGroups[0];
-    const item = {
-      id: `la-${Date.now()}`,
-      date: credDate || todayISO(),
-      contractor: grp,
-      type: 'aditivo',
-      amount: val,
-      reference: credRef.trim() || 'Valor de Obra / Aditivo'
-    };
-    updateProjectById(selectedCredProj.id, {
-      laborAdditives: [...(selectedCredProj.laborAdditives || []), item]
-    });
-    setCredRef('');
-    setCredAmount('');
-  };
-
-  // Consolidação da Conta-Corrente por Empreiteiro (ordenado pelo maior valor de obra)
-  const contractorAccounts = useMemo(() => {
-    const map = {};
-    const ensure = (name) => {
-      const clean = (name || 'Sem Empreiteiro').trim() || 'Sem Empreiteiro';
-      if (!map[clean]) {
-        map[clean] = { name: clean, totalWorkValue: 0, totalPaid: 0, entries: [] };
-      }
-      return map[clean];
-    };
-
-    projects.forEach((p) => {
-      const groups = getProjectLaborGroups(p);
-      groups.forEach((g) => {
-        const cname = p.laborContractors?.[g];
-        const base = Number(p.laborBudgets?.[g]) || 0;
-        const adds = (p.laborAdditives || []).filter((a) => a.contractor === g);
-        const pays = (p.laborPayments || []).filter((lp) => lp.contractor === g);
-
-        if (!cname && base === 0 && adds.length === 0 && pays.length === 0) return;
-        const acc = ensure(cname || g);
-
-        if (base > 0) {
-          acc.totalWorkValue += base;
-          acc.entries.push({
-            id: `base-${p.id}-${g}`,
-            date: p.startDate || '',
-            type: 'credito',
-            title: `${p.nickname} • ${g} (Orçamento Base)`,
-            amount: base,
-            deletable: false
-          });
-        }
-
-        adds.forEach((a) => {
-          const signed = a.type === 'deducao' ? -(Number(a.amount) || 0) : Number(a.amount) || 0;
-          acc.totalWorkValue += signed;
-          acc.entries.push({
-            id: a.id,
-            date: a.date || '',
-            type: signed >= 0 ? 'credito' : 'debito',
-            title: `${p.nickname} • ${g} (${a.reference || 'Aditivo'})`,
-            amount: Math.abs(signed),
-            deletable: false
-          });
-        });
-
-        pays.forEach((lp) => {
-          const val = Number(lp.amount) || 0;
-          acc.totalPaid += val;
-          acc.entries.push({
-            id: lp.id,
-            date: lp.date || '',
-            type: 'debito',
-            title: `${p.nickname} • ${lp.description || 'Pagamento'}`,
-            amount: val,
-            deletable: false
-          });
-        });
-      });
-    });
-
-    (contractorPayments || []).forEach((cp) => {
-      const acc = ensure(cp.contractorName);
-      const val = Number(cp.amount) || 0;
-      acc.totalPaid += val;
-      acc.entries.push({
-        id: cp.id,
-        date: cp.date || '',
-        type: 'debito',
-        title: cp.description || 'Pagamento Conta-Corrente',
-        amount: val,
-        deletable: true
-      });
-    });
-
-    return Object.values(map)
-      .map((acc) => ({
-        ...acc,
-        balance: acc.totalWorkValue - acc.totalPaid,
-        entries: acc.entries.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
-      }))
-      .sort((a, b) => b.totalWorkValue - a.totalWorkValue);
-  }, [projects, contractorPayments]);
-
-  return (
-    <div className="space-y-3">
-      <datalist id="lazertec-cc-empreiteiros">
-        {allContractorNames.map((n) => (
-          <option key={n} value={n} />
-        ))}
-      </datalist>
-
-      {/* Formulários: Débito (Pagamento) e Crédito (Valor de Obra/Aditivo) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-        {/* Form 1: Lançar Pagamento / Medição (Débito) */}
-        <form onSubmit={handleAddDebit} className="bg-white border border-slate-200 rounded-lg p-3 space-y-2 shadow-sm">
-          <h3 className="text-xs font-black text-rose-700 border-b border-slate-100 pb-1.5">
-            Lançar Pagamento / Medição (Débito)
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-            <input
-              type="date"
-              value={payDate}
-              onChange={(e) => setPayDate(e.target.value)}
-              className="text-xs border border-slate-200 rounded px-2 py-1.5"
-              required
-            />
-            <input
-              type="text"
-              list="lazertec-cc-empreiteiros"
-              placeholder="Nome do Empreiteiro"
-              value={payName}
-              onChange={(e) => setPayName(e.target.value)}
-              className="text-xs font-bold border border-slate-200 rounded px-2 py-1.5"
-              required
-            />
-            <input
-              type="text"
-              placeholder="Descrição do pagamento..."
-              value={payDesc}
-              onChange={(e) => setPayDesc(e.target.value)}
-              className="text-xs border border-slate-200 rounded px-2 py-1.5"
-            />
-            <input
-              type="number"
-              step="0.01"
-              placeholder="Valor R$"
-              value={payAmount}
-              onChange={(e) => setPayAmount(e.target.value)}
-              className="text-xs font-black border border-slate-200 rounded px-2 py-1.5"
-              required
-            />
-          </div>
-          <button
-            type="submit"
-            className="w-full bg-rose-600 hover:bg-rose-700 text-white rounded py-1.5 text-xs font-black"
-          >
-            - Lançar Pagamento (Débito)
-          </button>
-        </form>
-
-        {/* Form 2: Lançar Valor de Obra / Aditivo (Crédito) */}
-        <form onSubmit={handleAddCredit} className="bg-white border border-slate-200 rounded-lg p-3 space-y-2 shadow-sm">
-          <h3 className="text-xs font-black text-[#0050A5] border-b border-slate-100 pb-1.5">
-            Lançar Valor de Obra / Aditivo (Crédito)
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-            <select
-              value={selectedCredProj?.id || ''}
-              onChange={(e) => {
-                setCredProjId(e.target.value);
-                setCredGroup('');
-              }}
-              className="text-xs font-bold border border-slate-200 rounded px-2 py-1.5 bg-white"
-            >
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>{p.nickname}</option>
-              ))}
-            </select>
-            <select
-              value={credGroup || selectedCredGroups[0] || ''}
-              onChange={(e) => setCredGroup(e.target.value)}
-              className="text-xs border border-slate-200 rounded px-2 py-1.5 bg-white"
-            >
-              {selectedCredGroups.map((g) => (
-                <option key={g} value={g}>{g}</option>
-              ))}
-            </select>
-            <input
-              type="date"
-              value={credDate}
-              onChange={(e) => setCredDate(e.target.value)}
-              className="text-xs border border-slate-200 rounded px-2 py-1.5"
-            />
-            <input
-              type="number"
-              step="0.01"
-              placeholder="Valor Crédito R$"
-              value={credAmount}
-              onChange={(e) => setCredAmount(e.target.value)}
-              className="text-xs font-black border border-slate-200 rounded px-2 py-1.5"
-              required
-            />
-            <input
-              type="text"
-              placeholder="Referência / Serviço adicional..."
-              value={credRef}
-              onChange={(e) => setCredRef(e.target.value)}
-              className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5"
-            />
-          </div>
-          <button
-            type="submit"
-            className="w-full bg-[#0050A5] hover:bg-[#003f82] text-white rounded py-1.5 text-xs font-black"
-          >
-            + Lançar Crédito em Obra
-          </button>
-        </form>
-      </div>
-
-      {/* Extrato Conta-Corrente Consolidado por Empreiteiro (Maior Valor -> Menor) */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
-        <div className="px-3 py-2 bg-[#041028] text-white flex items-center justify-between">
-          <h3 className="text-xs font-black flex items-center gap-1.5">
-            <Wallet className="w-3.5 h-3.5 text-[#00A2C9]" />
-            Extrato Conta-Corrente (Consolidado por Empreiteiro)
-          </h3>
-          <span className="text-[10px] text-cyan-200">Ordenado pelo maior valor de obra • Clique para drill-down</span>
-        </div>
-
-        <div className="divide-y divide-slate-100">
-          {contractorAccounts.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-400">Nenhum lançamento de empreiteiro cadastrado.</div>
+            ))
           ) : (
-            contractorAccounts.map((acc) => {
-              const isOpen = expandedContractor === acc.name;
-              return (
-                <div key={acc.name}>
-                  <button
-                    type="button"
-                    onClick={() => setExpandedContractor(isOpen ? null : acc.name)}
-                    className="w-full px-3 py-2.5 hover:bg-sky-50/40 transition flex flex-wrap items-center justify-between gap-2 text-left"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      {isOpen ? (
-                        <ChevronDown className="w-4 h-4 text-[#00A2C9] shrink-0" />
-                      ) : (
-                        <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                      )}
-                      <div>
-                        <div className="text-xs font-black text-slate-900">{acc.name}</div>
-                        <div className="text-[10px] text-slate-500">{acc.entries.length} lançamento(s)</div>
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-center pb-1">
+                <span className="text-[11px] font-bold text-slate-500">Registros finais ({activeCat.items.length})</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onJumpToProjectTab(currentProject.id, activeCat.tab);
+                    onClose();
+                  }}
+                  className="text-[11px] font-black px-2.5 py-1 rounded bg-[#0050A5] text-white flex items-center gap-1"
+                >
+                  Abrir na Aba <ExternalLink className="w-3 h-3" />
+                </button>
+              </div>
+              {activeCat.items.length === 0 ? (
+                <div className="text-center py-5 text-xs text-slate-500">Nenhum registro nesta categoria.</div>
+              ) : (
+                activeCat.items.map((it) => (
+                  <div key={it.id} className="px-2.5 py-1.5 rounded border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 truncate">{it.desc}</div>
+                      <div className="text-[10px] text-slate-500 truncate">
+                        {it.date ? `${formatDateBR(it.date)} • ` : ''}{it.sub}
                       </div>
                     </div>
-
-                    <div className="grid grid-cols-3 gap-3 text-right text-[11px]">
-                      <div>
-                        <div className="text-[9px] font-bold text-slate-400">Valor Obras</div>
-                        <div className="font-black text-[#0050A5]">{formatBRL(acc.totalWorkValue)}</div>
-                      </div>
-                      <div>
-                        <div className="text-[9px] font-bold text-slate-400">Total Pago</div>
-                        <div className="font-black text-emerald-700">{formatBRL(acc.totalPaid)}</div>
-                      </div>
-                      <div>
-                        <div className="text-[9px] font-bold text-slate-400">Saldo</div>
-                        <div className={`font-black ${acc.balance >= 0 ? 'text-amber-700' : 'text-rose-700'}`}>
-                          {formatBRL(acc.balance)}
-                        </div>
-                      </div>
+                    <div className="font-black text-slate-950 shrink-0">
+                      {it.customRight || formatBRL(it.amount)}
                     </div>
-                  </button>
-
-                  {isOpen && (
-                    <div className="bg-slate-50/80 px-3 py-2 border-t border-slate-100 divide-y divide-slate-200/70">
-                      {acc.entries.map((ent) => (
-                        <div key={ent.id} className="py-1.5 flex items-center justify-between gap-2 text-xs">
-                          <div className="min-w-0">
-                            <span className="text-[10px] font-bold text-slate-500 mr-2">{formatDateBR(ent.date)}</span>
-                            <span className="font-semibold text-slate-800">{ent.title}</span>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className={`font-black ${ent.type === 'credito' ? 'text-[#0050A5]' : 'text-rose-600'}`}>
-                              {ent.type === 'credito' ? '+' : '-'} {formatBRL(ent.amount)}
-                            </span>
-                            {ent.deletable && (
-                              <button
-                                type="button"
-                                onClick={() => deleteContractorPayment(ent.id)}
-                                className="text-slate-400 hover:text-rose-600"
-                                title="Excluir pagamento"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })
+                  </div>
+                ))
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -1247,7 +1001,7 @@ function KpiStrip({ metrics, onOpenDrillDown, isOverview = false }) {
       label: 'Venda Bruta',
       value: formatBRL(metrics.grossSale),
       sub: `Líq. ${formatCompactBRL(metrics.netSale)}`,
-      accent: 'border-l-[#0050A5] hover:bg-sky-50/50',
+      accent: 'border-l-[#0050A5] hover:bg-blue-50/70',
       valColor: 'text-[#041028]'
     },
     {
@@ -1255,59 +1009,59 @@ function KpiStrip({ metrics, onOpenDrillDown, isOverview = false }) {
       label: 'Recebido',
       value: formatBRL(metrics.received),
       sub: `${metrics.pctReceived.toFixed(1)}% da venda`,
-      accent: 'border-l-emerald-500 hover:bg-emerald-50/40',
-      valColor: 'text-emerald-700'
+      accent: 'border-l-emerald-600 hover:bg-emerald-50/60',
+      valColor: 'text-emerald-800'
     },
     {
       key: 'saldo_receber',
       label: 'Saldo a Receber',
       value: formatBRL(metrics.balanceToReceive),
       sub: `${(100 - metrics.pctReceived).toFixed(1)}% restante`,
-      accent: 'border-l-amber-500 hover:bg-amber-50/40',
-      valColor: 'text-amber-700'
+      accent: 'border-l-amber-600 hover:bg-amber-50/60',
+      valColor: 'text-amber-800'
     },
     {
       key: 'custos_atuais',
       label: 'Custos Atuais',
       value: formatBRL(metrics.actualCosts),
-      sub: `${metrics.pctActualCosts.toFixed(1)}% venda • MDO Civil ${metrics.pctCivilMdo.toFixed(1)}%`,
-      accent: 'border-l-rose-500 hover:bg-rose-50/40',
-      valColor: 'text-rose-700'
+      sub: `${metrics.pctActualCosts.toFixed(1)}% • Civil ${metrics.pctCivilMdo.toFixed(1)}%`,
+      accent: 'border-l-rose-600 hover:bg-rose-50/60',
+      valColor: 'text-rose-800'
     },
     {
       key: 'custos_previstos',
       label: 'Custos Previstos',
       value: formatBRL(metrics.forecastCosts),
       sub: `Mat ${formatCompactBRL(metrics.materialEquipForecast)} • MDO ${formatCompactBRL(metrics.laborForecast)}`,
-      accent: 'border-l-orange-500 hover:bg-orange-50/40',
-      valColor: 'text-orange-700'
+      accent: 'border-l-orange-600 hover:bg-orange-50/60',
+      valColor: 'text-orange-800'
     },
     {
       key: 'total_custos',
       label: 'Total de Custos',
       value: formatBRL(metrics.totalCosts),
       sub: `${metrics.pctTotalCosts.toFixed(1)}% venda`,
-      accent: 'border-l-slate-700 hover:bg-slate-100/70',
-      valColor: 'text-slate-900'
+      accent: 'border-l-slate-800 hover:bg-slate-100',
+      valColor: 'text-slate-950'
     },
     {
       key: 'saldo_obras_real',
       label: 'Saldo Obras Real',
       value: formatBRL(saldoObrasReal),
-      sub: 'A Receber − Previstos',
+      sub: 'A Receber − Prev.',
       accent:
         saldoObrasReal >= 0
-          ? 'border-l-emerald-600 hover:bg-emerald-50/40'
-          : 'border-l-rose-600 bg-rose-50/30 hover:bg-rose-50/60',
-      valColor: saldoObrasReal >= 0 ? 'text-emerald-700' : 'text-rose-700'
+          ? 'border-l-emerald-700 hover:bg-emerald-50/60'
+          : 'border-l-rose-700 bg-rose-50/60 hover:bg-rose-100/60',
+      valColor: saldoObrasReal >= 0 ? 'text-emerald-800' : 'text-rose-800'
     },
     {
       key: 'margem_pct',
       label: '% Margem',
       value: `${margemPct.toFixed(1).replace('.', ',')}%`,
       sub: 'Faturado / Custos',
-      accent: 'border-l-indigo-600 hover:bg-indigo-50/40',
-      valColor: margemPct >= 100 ? 'text-emerald-700' : 'text-indigo-700'
+      accent: 'border-l-indigo-700 hover:bg-indigo-50/60',
+      valColor: margemPct >= 100 ? 'text-emerald-800' : 'text-indigo-800'
     },
     {
       key: 'prazo',
@@ -1321,9 +1075,9 @@ function KpiStrip({ metrics, onOpenDrillDown, isOverview = false }) {
         ? 'Média carteira'
         : `${metrics.daysElapsed}/${metrics.daysTotal || 0}d`,
       accent: (metrics.overdueCount > 0 || metrics.isOverdue)
-        ? 'border-l-rose-600 bg-rose-50/40 hover:bg-rose-50'
-        : 'border-l-[#00A2C9] hover:bg-cyan-50/40',
-      valColor: (metrics.overdueCount > 0 || metrics.isOverdue) ? 'text-rose-700' : 'text-[#0050A5]'
+        ? 'border-l-rose-700 bg-rose-50/60 hover:bg-rose-100/60'
+        : 'border-l-[#007B9E] hover:bg-cyan-50/60',
+      valColor: (metrics.overdueCount > 0 || metrics.isOverdue) ? 'text-rose-800' : 'text-[#0050A5]'
     }
   ];
 
@@ -1334,15 +1088,15 @@ function KpiStrip({ metrics, onOpenDrillDown, isOverview = false }) {
           key={c.key}
           type="button"
           onClick={() => onOpenDrillDown(c.key)}
-          className={`text-left bg-white border border-slate-200 border-l-4 ${c.accent} rounded-lg px-2.5 py-2 shadow-sm transition group cursor-pointer`}
+          className={`text-left bg-white border border-slate-300 border-l-4 ${c.accent} rounded-lg px-2 py-1.5 shadow-xs transition group cursor-pointer`}
           title={`Clique para abrir composição (drill-down) de ${c.label}`}
         >
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">{c.label}</span>
-            <ChevronRight className="w-3 h-3 text-slate-300 group-hover:text-[#00A2C9] shrink-0 transition" />
+          <div className="flex items-center justify-between gap-1 leading-none">
+            <span className="text-[10px] font-extrabold uppercase tracking-tight text-slate-600 truncate">{c.label}</span>
+            <ChevronRight className="w-3 h-3 text-slate-400 group-hover:text-[#0050A5] shrink-0 transition" />
           </div>
-          <div className={`text-sm font-black leading-tight mt-0.5 truncate ${c.valColor}`}>{c.value}</div>
-          <div className="text-[9px] font-semibold text-slate-500 truncate mt-0.5">{c.sub}</div>
+          <div className={`text-[13px] sm:text-sm font-black leading-tight mt-0.5 truncate ${c.valColor}`}>{c.value}</div>
+          <div className="text-[9.5px] font-semibold text-slate-600 leading-tight truncate">{c.sub}</div>
         </button>
       ))}
     </div>
@@ -1408,7 +1162,7 @@ function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
   }, [projects]);
 
   const dreRows = [
-    { key: 'grossSale', label: '(+) Receita Bruta + Aditivos', val: summary.totals.grossSale, bold: true, highlight: 'bg-sky-50 text-[#0050A5]', getProjVal: (x) => x.m.grossSale },
+    { key: 'grossSale', label: '(+) Receita Bruta + Aditivos', val: summary.totals.grossSale, bold: true, highlight: 'bg-blue-50 text-[#0050A5]', getProjVal: (x) => x.m.grossSale },
     { key: 'estimatedTax', label: '(-) Deduções / Impostos Estimados', val: -summary.totals.estimatedTax, color: 'text-rose-700', getProjVal: (x) => -x.m.estimatedTax },
     { key: 'netSale', label: '(=) Receita Líquida Consolidada', val: summary.totals.netSale, bold: true, highlight: 'bg-slate-50', getProjVal: (x) => x.m.netSale },
     { key: 'matActual', label: '(-) Custos de Materiais (Realizados)', val: -summary.totals.matActual, getProjVal: (x) => -x.m.matActual },
@@ -1416,7 +1170,7 @@ function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
     { key: 'laborPaid', label: '(-) Custos de Mão de Obra (Pagos)', val: -summary.totals.laborPaid, getProjVal: (x) => -x.m.laborPaid },
     { key: 'actualCosts', label: '(=) Total de Custos Realizados', val: -summary.totals.actualCosts, bold: true, color: 'text-rose-700', getProjVal: (x) => -x.m.actualCosts },
     { key: 'profitActual', label: '(=) Resultado Atual (Receita Líquida − Realizados)', val: summary.totals.profitActual, bold: true, highlight: 'bg-slate-50', getProjVal: (x) => x.profitActual },
-    { key: 'forecastCosts', label: '(-) Custos Previstos (A Comprar + Saldo MDO)', val: -summary.totals.forecastCosts, color: 'text-amber-700', getProjVal: (x) => -x.m.forecastCosts },
+    { key: 'forecastCosts', label: '(-) Custos Previstos (A Comprar + Saldo MDO)', val: -summary.totals.forecastCosts, color: 'text-amber-800', getProjVal: (x) => -x.m.forecastCosts },
     {
       key: 'profitProjected',
       label: `(=) Resultado Projetado (Margem ${summary.marginProjected.toFixed(1).replace('.', ',')}%)`,
@@ -1428,41 +1182,16 @@ function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
   ];
 
   return (
-    <div className="space-y-3">
-      {/* Resumo Financeiro Consolidado */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <div className="bg-white border border-slate-200 rounded-lg p-2.5">
-          <div className="text-[10px] font-bold uppercase text-slate-500">Receita Líquida</div>
-          <div className="text-base font-black text-[#0050A5]">{formatBRL(summary.totals.netSale)}</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-2.5">
-          <div className="text-[10px] font-bold uppercase text-slate-500">Total Custos (Atuais + Prev.)</div>
-          <div className="text-base font-black text-rose-700">{formatBRL(summary.totals.totalCosts)}</div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-2.5">
-          <div className="text-[10px] font-bold uppercase text-slate-500">Resultado Projetado</div>
-          <div className={`text-base font-black ${summary.totals.profitProjected >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-            {formatBRL(summary.totals.profitProjected)}
-          </div>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-2.5">
-          <div className="text-[10px] font-bold uppercase text-slate-500">Margem Projetada</div>
-          <div className={`text-base font-black ${summary.marginProjected >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-            {summary.marginProjected.toFixed(1).replace('.', ',')}%
-          </div>
-        </div>
-      </div>
-
-      {/* DRE Consolidado (clicável para abrir drill-down da linha por obra) */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
-        <div className="px-3 py-2 bg-[#041028] text-white flex items-center justify-between">
+    <div className="space-y-2.5">
+      {/* DRE Consolidado Clicável */}
+      <div className="bg-white border border-slate-300 rounded-lg overflow-hidden shadow-xs">
+        <div className="px-3 py-1.5 bg-[#041028] text-white flex items-center justify-between">
           <h3 className="text-xs font-black flex items-center gap-1.5">
             <TrendingUp className="w-3.5 h-3.5 text-[#00A2C9]" />
-            DRE Consolidado da Carteira ({projects.length} obras)
+            DRE Consolidado da Carteira (Clique na linha para abrir por Obra)
           </h3>
-          <span className="text-[10px] text-cyan-200">Clique em qualquer linha para ver o drill-down por obra</span>
         </div>
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-slate-200">
           {dreRows.map((row) => {
             const isOpen = expandedDreRow === row.key;
             return (
@@ -1470,35 +1199,26 @@ function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
                 <button
                   type="button"
                   onClick={() => setExpandedDreRow(isOpen ? null : row.key)}
-                  className={`w-full px-3 py-2 flex items-center justify-between text-xs hover:brightness-95 transition text-left ${row.highlight || ''}`}
+                  className={`w-full px-3 py-1.5 flex items-center justify-between text-xs text-left hover:bg-blue-50/40 transition ${row.highlight || ''}`}
                 >
                   <span className="flex items-center gap-1.5">
-                    {isOpen ? (
-                      <ChevronDown className="w-3.5 h-3.5 text-[#00A2C9] shrink-0" />
-                    ) : (
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    )}
-                    <span className={row.bold ? 'font-black' : 'font-medium text-slate-700'}>{row.label}</span>
+                    {isOpen ? <ChevronDown className="w-3.5 h-3.5 text-[#0050A5]" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-400" />}
+                    <span className={row.bold ? 'font-black' : 'font-semibold text-slate-800'}>{row.label}</span>
                   </span>
-                  <span className={`${row.bold ? 'font-black' : 'font-bold'} ${row.color || ''}`}>
-                    {formatBRL(row.val)}
-                  </span>
+                  <span className={`${row.bold ? 'font-black' : 'font-bold'} ${row.color || ''}`}>{formatBRL(row.val)}</span>
                 </button>
                 {isOpen && (
-                  <div className="bg-slate-50/90 px-4 py-2 border-t border-slate-100 space-y-1">
+                  <div className="bg-slate-50 px-6 py-1.5 border-t border-slate-200 space-y-1">
                     {summary.perProject.map((item) => (
-                      <div key={item.project.id} className="flex items-center justify-between text-[11px] py-0.5">
-                        <span className="font-bold text-slate-700 truncate pr-2">{item.project.nickname}</span>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-black text-slate-900">{formatBRL(row.getProjVal(item))}</span>
-                          <button
-                            type="button"
-                            onClick={() => onOpenProjectTab(item.project.id, 'dre')}
-                            className="text-[10px] font-bold text-[#0050A5] hover:underline flex items-center gap-0.5"
-                          >
-                            DRE <ExternalLink className="w-2.5 h-2.5" />
-                          </button>
-                        </div>
+                      <div key={item.project.id} className="flex items-center justify-between text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => onOpenProjectTab(item.project.id, 'dre')}
+                          className="font-bold text-[#0050A5] hover:underline truncate"
+                        >
+                          {item.project.nickname}
+                        </button>
+                        <span className="font-black text-slate-800">{formatBRL(row.getProjVal(item))}</span>
                       </div>
                     ))}
                   </div>
@@ -1509,14 +1229,12 @@ function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
         </div>
       </div>
 
-      {/* Demonstrativo Consolidado por Obra com Drill-Down Completo */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
-        <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-          <h3 className="text-xs font-black text-slate-900">
-            Demonstrativo por Obra (Clique na obra para Drill-Down Completo do DRE)
-          </h3>
+      {/* Demonstrativo por Obra com Drill-Down */}
+      <div className="bg-white border border-slate-300 rounded-lg overflow-hidden shadow-xs">
+        <div className="px-3 py-1.5 bg-slate-100 border-b border-slate-300 text-xs font-black text-slate-900">
+          Demonstrativo por Obra (Clique na obra para Drill-Down)
         </div>
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-slate-200">
           {summary.perProject.map(({ project, m, profitActual, profitProjected, marginProjected }) => {
             const isOpen = expandedProjectId === project.id;
             return (
@@ -1524,83 +1242,60 @@ function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
                 <button
                   type="button"
                   onClick={() => setExpandedProjectId(isOpen ? null : project.id)}
-                  className="w-full px-3 py-2.5 hover:bg-sky-50/40 transition text-left flex flex-wrap items-center justify-between gap-2"
+                  className="w-full px-3 py-2 hover:bg-blue-50/40 text-left flex flex-wrap items-center justify-between gap-2"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    {isOpen ? (
-                      <ChevronDown className="w-4 h-4 text-[#00A2C9] shrink-0" />
-                    ) : (
-                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                    )}
+                  <div className="flex items-center gap-1.5 min-w-[180px] flex-1">
+                    {isOpen ? <ChevronDown className="w-4 h-4 text-[#0050A5]" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
                     <div className="min-w-0">
-                      <div className="text-xs font-black text-slate-900 truncate">{project.nickname}</div>
-                      <div className="text-[10px] text-slate-500 truncate">{project.client || 'Sem cliente'} • {project.stage}</div>
+                      <div className="text-xs font-black text-slate-950 truncate">{project.nickname}</div>
+                      <div className="text-[10px] text-slate-600 truncate">{project.client || 'Sem cliente'}</div>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-right text-[11px]">
-                    <div>
-                      <div className="text-[9px] text-slate-400 font-bold">Rec. Líq.</div>
-                      <div className="font-black text-[#0050A5]">{formatCompactBRL(m.netSale)}</div>
+                  <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                    <div className="text-right">
+                      <div className="text-[9px] font-bold text-slate-500">Venda Bruta</div>
+                      <div className="font-black text-slate-900">{formatCompactBRL(m.grossSale)}</div>
                     </div>
-                    <div>
-                      <div className="text-[9px] text-slate-400 font-bold">Materiais</div>
-                      <div className="font-bold text-slate-700">{formatCompactBRL(m.matActual + m.matForecast)}</div>
+                    <div className="text-right">
+                      <div className="text-[9px] font-bold text-slate-500">Custos Totais</div>
+                      <div className="font-black text-rose-700">{formatCompactBRL(m.totalCosts)}</div>
                     </div>
-                    <div>
-                      <div className="text-[9px] text-slate-400 font-bold">Equip.</div>
-                      <div className="font-bold text-slate-700">{formatCompactBRL(m.eqActual + m.eqForecast)}</div>
-                    </div>
-                    <div>
-                      <div className="text-[9px] text-slate-400 font-bold">M.O.</div>
-                      <div className="font-bold text-slate-700">{formatCompactBRL(m.laborBudgetTotal)}</div>
-                    </div>
-                    <div>
-                      <div className="text-[9px] text-slate-400 font-bold">Resultado</div>
+                    <div className="text-right">
+                      <div className="text-[9px] font-bold text-slate-500">Lucro Proj.</div>
                       <div className={`font-black ${profitProjected >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                        {formatCompactBRL(profitProjected)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[9px] text-slate-400 font-bold">Margem</div>
-                      <div className={`font-black ${marginProjected >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                        {marginProjected.toFixed(1)}%
+                        {formatCompactBRL(profitProjected)} ({marginProjected.toFixed(0)}%)
                       </div>
                     </div>
                   </div>
                 </button>
-
                 {isOpen && (
-                  <div className="bg-slate-50/80 px-3 pb-3 pt-2 border-t border-slate-100 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-black text-slate-700">
-                        DRE Detalhado — {project.nickname}
-                      </span>
+                  <div className="bg-slate-50 px-3 py-2 border-t border-slate-200 space-y-1.5 text-[11px]">
+                    <div className="flex justify-between items-center">
+                      <span className="font-black text-slate-800">DRE Detalhado — {project.nickname}</span>
                       <button
                         type="button"
                         onClick={() => onOpenProjectTab(project.id, 'dre')}
-                        className="text-[11px] font-black px-2.5 py-1 rounded bg-[#0050A5] hover:bg-[#003f82] text-white flex items-center gap-1"
+                        className="text-[10.5px] font-black bg-[#0050A5] text-white px-2.5 py-1 rounded flex items-center gap-1"
                       >
-                        Abrir Aba DRE da Obra <ExternalLink className="w-3 h-3" />
+                        Abrir DRE da Obra <ExternalLink className="w-3 h-3" />
                       </button>
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-                      <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
-                        <div className="px-2.5 py-1.5 flex justify-between"><span className="text-slate-600">(+) Contrato Base</span><span className="font-bold">{formatBRL(m.baseSale)}</span></div>
-                        <div className="px-2.5 py-1.5 flex justify-between"><span className="text-slate-600">(+/-) Aditivos Venda</span><span className="font-bold">{formatBRL(m.saleAdditives)}</span></div>
-                        <div className="px-2.5 py-1.5 flex justify-between bg-sky-50 font-black text-[#0050A5]"><span>(=) Venda Bruta</span><span>{formatBRL(m.grossSale)}</span></div>
-                        <div className="px-2.5 py-1.5 flex justify-between text-rose-700"><span>(-) Impostos ({project.taxRate || 0}%)</span><span className="font-bold">{formatBRL(-m.estimatedTax)}</span></div>
-                        <div className="px-2.5 py-1.5 flex justify-between bg-slate-50 font-black"><span>(=) Receita Líquida</span><span>{formatBRL(m.netSale)}</span></div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                      <div className="bg-white border border-slate-200 rounded p-1.5">
+                        <div className="text-[9px] font-bold text-slate-500">Receita Líquida</div>
+                        <div className="font-black text-[#0050A5]">{formatBRL(m.netSale)}</div>
                       </div>
-                      <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
-                        <div className="px-2.5 py-1.5 flex justify-between"><span className="text-slate-600">(-) Materiais Realizados</span><span className="font-bold">{formatBRL(-m.matActual)}</span></div>
-                        <div className="px-2.5 py-1.5 flex justify-between"><span className="text-slate-600">(-) Equipamentos Realizados</span><span className="font-bold">{formatBRL(-m.eqActual)}</span></div>
-                        <div className="px-2.5 py-1.5 flex justify-between"><span className="text-slate-600">(-) Mão de Obra Paga</span><span className="font-bold">{formatBRL(-m.laborPaid)}</span></div>
-                        <div className="px-2.5 py-1.5 flex justify-between bg-slate-50 font-bold"><span>(=) Resultado Atual</span><span>{formatBRL(profitActual)}</span></div>
-                        <div className="px-2.5 py-1.5 flex justify-between text-amber-700"><span>(-) Previsto (Mat/Equip + Saldo MDO)</span><span className="font-bold">{formatBRL(-m.forecastCosts)}</span></div>
-                        <div className={`px-2.5 py-1.5 flex justify-between font-black ${profitProjected >= 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>
-                          <span>(=) Lucro Projetado ({marginProjected.toFixed(1)}%)</span>
-                          <span>{formatBRL(profitProjected)}</span>
-                        </div>
+                      <div className="bg-white border border-slate-200 rounded p-1.5">
+                        <div className="text-[9px] font-bold text-slate-500">Custos Realizados</div>
+                        <div className="font-black text-rose-700">{formatBRL(m.actualCosts)}</div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded p-1.5">
+                        <div className="text-[9px] font-bold text-slate-500">Custos Previstos</div>
+                        <div className="font-black text-amber-800">{formatBRL(m.forecastCosts)}</div>
+                      </div>
+                      <div className="bg-white border border-slate-200 rounded p-1.5">
+                        <div className="text-[9px] font-bold text-slate-500">Resultado Atual</div>
+                        <div className={`font-black ${profitActual >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>{formatBRL(profitActual)}</div>
                       </div>
                     </div>
                   </div>
@@ -1615,21 +1310,21 @@ function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
 }
 
 // ============================================================================
-// VISÃO GERAL: GESTÃO DE PRAZOS (CONSOLIDADO POR OBRA COM DRILL-DOWN POR ETAPA)
+// VISÃO GERAL: GESTÃO DE PRAZOS (CONSOLIDADO POR OBRA + DRILL-DOWN POR ETAPA)
 // ============================================================================
 function GestaoPrazosView({ projects, onOpenProjectTab }) {
   const [expandedProjectId, setExpandedProjectId] = useState(null);
 
   const stats = useMemo(() => {
-    let overdue = 0;
     let onTime = 0;
+    let overdue = 0;
     let pctSum = 0;
     const list = projects.map((p) => {
       const m = calcProjectMetrics(p);
       if (m.isOverdue) overdue += 1;
       else onTime += 1;
       pctSum += m.pctSchedule;
-      const daysRemaining = m.daysTotal > 0 ? Math.max(0, m.daysTotal - m.daysElapsed) : 0;
+      const daysRemaining = Math.max(0, m.daysTotal - m.daysElapsed);
       return { project: p, m, daysRemaining };
     });
     return {
@@ -1642,36 +1337,36 @@ function GestaoPrazosView({ projects, onOpenProjectTab }) {
   }, [projects]);
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       {/* Resumo Consolidado de Prazos */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <div className="bg-white border border-slate-200 rounded-lg p-2.5">
-          <div className="text-[10px] font-bold uppercase text-slate-500">Total de Obras</div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+        <div className="bg-white border border-slate-300 rounded-lg p-2">
+          <div className="text-[10px] font-bold uppercase text-slate-600">Total de Obras</div>
           <div className="text-base font-black text-[#041028]">{stats.total}</div>
         </div>
-        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5">
-          <div className="text-[10px] font-bold uppercase text-emerald-700">Obras no Prazo</div>
-          <div className="text-base font-black text-emerald-800">{stats.onTime}</div>
+        <div className="bg-emerald-50 border border-emerald-300 rounded-lg p-2">
+          <div className="text-[10px] font-bold uppercase text-emerald-800">Obras no Prazo</div>
+          <div className="text-base font-black text-emerald-900">{stats.onTime}</div>
         </div>
-        <div className={`border rounded-lg p-2.5 ${stats.overdue > 0 ? 'bg-rose-50 border-rose-200' : 'bg-white border-slate-200'}`}>
-          <div className={`text-[10px] font-bold uppercase ${stats.overdue > 0 ? 'text-rose-700' : 'text-slate-500'}`}>Obras em Atraso</div>
-          <div className={`text-base font-black ${stats.overdue > 0 ? 'text-rose-700' : 'text-slate-800'}`}>{stats.overdue}</div>
+        <div className={`border rounded-lg p-2 ${stats.overdue > 0 ? 'bg-rose-50 border-rose-300' : 'bg-white border-slate-300'}`}>
+          <div className={`text-[10px] font-bold uppercase ${stats.overdue > 0 ? 'text-rose-800' : 'text-slate-600'}`}>Obras em Atraso</div>
+          <div className={`text-base font-black ${stats.overdue > 0 ? 'text-rose-800' : 'text-slate-900'}`}>{stats.overdue}</div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-2.5">
-          <div className="text-[10px] font-bold uppercase text-slate-500">Média % Prazo</div>
+        <div className="bg-white border border-slate-300 rounded-lg p-2">
+          <div className="text-[10px] font-bold uppercase text-slate-600">Média % Prazo</div>
           <div className="text-base font-black text-[#0050A5]">{stats.avgPct}%</div>
         </div>
       </div>
 
       {/* Lista Consolidada por Obra com Drill-Down por Etapa */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
-        <div className="px-3 py-2 bg-[#041028] text-white flex items-center justify-between">
+      <div className="bg-white border border-slate-300 rounded-lg overflow-hidden shadow-xs">
+        <div className="px-3 py-1.5 bg-[#041028] text-white flex items-center justify-between">
           <h3 className="text-xs font-black flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-[#00A2C9]" />
             Gestão de Prazos por Obra (Clique para Drill-Down por Etapa)
           </h3>
         </div>
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-slate-200">
           {stats.list.map(({ project, m, daysRemaining }) => {
             const isOpen = expandedProjectId === project.id;
             const groups = getProjectLaborGroups(project);
@@ -1690,24 +1385,24 @@ function GestaoPrazosView({ projects, onOpenProjectTab }) {
                 <button
                   type="button"
                   onClick={() => setExpandedProjectId(isOpen ? null : project.id)}
-                  className="w-full px-3 py-2.5 hover:bg-sky-50/40 transition text-left flex flex-wrap items-center justify-between gap-2"
+                  className="w-full px-3 py-2 hover:bg-blue-50/40 transition text-left flex flex-wrap items-center justify-between gap-2"
                 >
-                  <div className="flex items-center gap-2 min-w-[200px] flex-1">
+                  <div className="flex items-center gap-1.5 min-w-[200px] flex-1">
                     {isOpen ? (
-                      <ChevronDown className="w-4 h-4 text-[#00A2C9] shrink-0" />
+                      <ChevronDown className="w-4 h-4 text-[#0050A5] shrink-0" />
                     ) : (
                       <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
                     )}
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-black text-slate-900 truncate">{project.nickname}</span>
+                        <span className="text-xs font-black text-slate-950 truncate">{project.nickname}</span>
                         {m.isOverdue && (
-                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 shrink-0">
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 shrink-0">
                             Atraso {m.daysOverdue}d
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] text-slate-500 truncate">
+                      <div className="text-[10px] text-slate-600 truncate">
                         {project.client || 'Sem cliente'} • Etapa: <strong className="text-[#0050A5]">{project.stage}</strong>
                       </div>
                     </div>
@@ -1715,69 +1410,64 @@ function GestaoPrazosView({ projects, onOpenProjectTab }) {
 
                   <div className="flex flex-wrap items-center gap-3 text-[11px]">
                     <div className="text-right">
-                      <div className="text-[9px] font-bold text-slate-400">Início → Fim</div>
-                      <div className="font-bold text-slate-700">{formatDateBR(project.startDate)} → {formatDateBR(project.dueDate)}</div>
+                      <div className="text-[9px] font-bold text-slate-500">Início → Fim</div>
+                      <div className="font-bold text-slate-800">{formatDateBR(project.startDate)} → {formatDateBR(project.dueDate)}</div>
                     </div>
                     <div className="text-right min-w-[75px]">
-                      <div className="text-[9px] font-bold text-slate-400">Decorr. / Rest.</div>
-                      <div className={`font-black ${m.isOverdue ? 'text-rose-700' : 'text-slate-800'}`}>
+                      <div className="text-[9px] font-bold text-slate-500">Decorr. / Rest.</div>
+                      <div className={`font-black ${m.isOverdue ? 'text-rose-800' : 'text-slate-900'}`}>
                         {m.isOverdue ? `+${m.daysOverdue}d atraso` : `${m.daysElapsed}d / ${daysRemaining}d`}
                       </div>
                     </div>
                     <div className="w-24">
                       <div className="flex justify-between text-[9px] font-bold mb-0.5">
-                        <span className="text-slate-500">Prazo</span>
-                        <span className={m.isOverdue ? 'text-rose-700' : 'text-[#0050A5]'}>{m.pctSchedule}%</span>
+                        <span className="text-slate-600">Prazo</span>
+                        <span className={m.isOverdue ? 'text-rose-800' : 'text-[#0050A5]'}>{m.pctSchedule}%</span>
                       </div>
                       <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                        <div className={`h-full ${m.isOverdue ? 'bg-rose-600' : 'bg-[#00A2C9]'}`} style={{ width: `${m.pctSchedule}%` }} />
+                        <div className={`h-full ${m.isOverdue ? 'bg-rose-600' : 'bg-[#007B9E]'}`} style={{ width: `${m.pctSchedule}%` }} />
                       </div>
                     </div>
                     <div className="text-right min-w-[55px]">
-                      <div className="text-[9px] font-bold text-slate-400">Checklist</div>
-                      <div className="font-black text-emerald-700">{m.checklistDone}/{m.checklistTotal}</div>
+                      <div className="text-[9px] font-bold text-slate-500">Checklist</div>
+                      <div className="font-black text-emerald-800">{m.checklistDone}/{m.checklistTotal}</div>
                     </div>
                   </div>
                 </button>
 
-                {/* Drill-Down por Etapa */}
                 {isOpen && (
-                  <div className="bg-slate-50/80 px-3 pb-3 pt-2 border-t border-slate-100 space-y-2.5">
+                  <div className="bg-slate-50 px-3 pb-2.5 pt-2 border-t border-slate-200 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-black text-slate-700">
+                      <span className="text-[11px] font-black text-slate-800">
                         Detalhamento por Etapa — {project.nickname}
                       </span>
                       <button
                         type="button"
                         onClick={() => onOpenProjectTab(project.id, 'onepage')}
-                        className="text-[11px] font-black px-2.5 py-1 rounded bg-[#0050A5] hover:bg-[#003f82] text-white flex items-center gap-1"
+                        className="text-[10.5px] font-black px-2.5 py-1 rounded bg-[#0050A5] hover:bg-[#003f82] text-white flex items-center gap-1"
                       >
                         Abrir Obra <ExternalLink className="w-3 h-3" />
                       </button>
                     </div>
 
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-                      {/* 1. Etapas / Grupos de Mão de Obra */}
-                      <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-1.5">
-                        <div className="text-[10px] font-black uppercase text-slate-500 border-b border-slate-100 pb-1">
+                      <div className="bg-white border border-slate-200 rounded-lg p-2 space-y-1">
+                        <div className="text-[10px] font-black uppercase text-slate-600 border-b border-slate-100 pb-1">
                           Etapas / Grupos de Mão de Obra ({groups.length})
                         </div>
-                        <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                        <div className="space-y-1 max-h-44 overflow-y-auto pr-1">
                           {groups.map((g) => {
                             const b = calcContractorBudget(project, g);
                             const st = project.laborDates?.[g]?.start || '';
                             const en = project.laborDates?.[g]?.end || '';
-                            const dur =
-                              st && en
-                                ? Math.max(0, Math.round((new Date(`${en}T00:00:00`) - new Date(`${st}T00:00:00`)) / 86400000))
-                                : null;
+                            const dur = st && en ? countCalendarDaysBetween(st, en) : null;
                             return (
-                              <div key={g} className="text-[11px] border-b border-slate-100 pb-1 last:border-0">
-                                <div className="flex justify-between font-bold text-slate-800">
+                              <div key={g} className="text-[10.5px] border-b border-slate-100 pb-1 last:border-0">
+                                <div className="flex justify-between font-bold text-slate-900">
                                   <span className="truncate">{g}</span>
                                   <span className="text-emerald-700 shrink-0">{Math.round(b.pct)}%</span>
                                 </div>
-                                <div className="text-[10px] text-slate-500 flex justify-between">
+                                <div className="text-[9.5px] text-slate-600 flex justify-between">
                                   <span className="truncate">{project.laborContractors?.[g] || 'Sem empreiteiro'}</span>
                                   <span className="shrink-0">
                                     {st || en ? `${formatDateBR(st)} → ${formatDateBR(en)}` : 'Sem datas'}
@@ -1790,18 +1480,17 @@ function GestaoPrazosView({ projects, onOpenProjectTab }) {
                         </div>
                       </div>
 
-                      {/* 2. Etapas de Checklist */}
-                      <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-1.5">
-                        <div className="text-[10px] font-black uppercase text-slate-500 border-b border-slate-100 pb-1">
+                      <div className="bg-white border border-slate-200 rounded-lg p-2 space-y-1">
+                        <div className="text-[10px] font-black uppercase text-slate-600 border-b border-slate-100 pb-1">
                           Etapas de Checklist ({m.pctChecklist}% concluído)
                         </div>
-                        <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                        <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
                           {Object.entries(checklistByStage).map(([stageName, items]) => {
                             const doneCount = items.filter((i) => i.done).length;
                             const pctStage = Math.round((doneCount / items.length) * 100);
                             return (
-                              <div key={stageName} className="space-y-1">
-                                <div className="flex justify-between text-[11px] font-black text-slate-800">
+                              <div key={stageName} className="space-y-0.5">
+                                <div className="flex justify-between text-[10.5px] font-black text-slate-900">
                                   <span>{stageName}</span>
                                   <span className="text-[#0050A5]">{doneCount}/{items.length} ({pctStage}%)</span>
                                 </div>
@@ -1810,7 +1499,7 @@ function GestaoPrazosView({ projects, onOpenProjectTab }) {
                                     <span className={it.done ? 'line-through text-slate-400 truncate' : 'truncate'}>
                                       {it.done ? '✓ ' : '○ '}{it.text}
                                     </span>
-                                    <span className="text-slate-400 shrink-0">
+                                    <span className="text-slate-500 shrink-0">
                                       {it.checker ? `${it.checker} ` : ''}{it.date ? formatDateBR(it.date) : ''}
                                     </span>
                                   </div>
@@ -1821,24 +1510,23 @@ function GestaoPrazosView({ projects, onOpenProjectTab }) {
                         </div>
                       </div>
 
-                      {/* 3. Histórico de Andamento por Data */}
-                      <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-1.5">
-                        <div className="text-[10px] font-black uppercase text-slate-500 border-b border-slate-100 pb-1">
+                      <div className="bg-white border border-slate-200 rounded-lg p-2 space-y-1">
+                        <div className="text-[10px] font-black uppercase text-slate-600 border-b border-slate-100 pb-1">
                           Histórico de Andamento por Data ({history.length})
                         </div>
-                        <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                        <div className="space-y-1 max-h-44 overflow-y-auto pr-1">
                           {history.length === 0 ? (
-                            <div className="text-[11px] text-slate-400 py-3 text-center">
-                              Nenhum registro de andamento por data lançado na aba 1 Página.
+                            <div className="text-[10.5px] text-slate-500 py-3 text-center">
+                              Nenhum registro lançado na aba 1 Página.
                             </div>
                           ) : (
                             history.map((h) => (
-                              <div key={h.id} className="text-[11px] border-b border-slate-100 pb-1 last:border-0">
+                              <div key={h.id} className="text-[10.5px] border-b border-slate-100 pb-1 last:border-0">
                                 <div className="flex justify-between items-center">
                                   <span className="font-black text-[#0050A5]">{h.stage}</span>
-                                  <span className="text-[10px] font-bold text-slate-500">{formatDateBR(h.date)}</span>
+                                  <span className="text-[9.5px] font-bold text-slate-600">{formatDateBR(h.date)}</span>
                                 </div>
-                                {h.description && <div className="text-[10px] text-slate-600">{h.description}</div>}
+                                {h.description && <div className="text-[10px] text-slate-700">{h.description}</div>}
                               </div>
                             ))
                           )}
@@ -1857,7 +1545,366 @@ function GestaoPrazosView({ projects, onOpenProjectTab }) {
 }
 
 // ============================================================================
-// VISÃO GERAL: PAINEL GERAL (KPIs, GRÁFICOS E CARDS DE OBRA)
+// VISÃO GERAL: GESTÃO DE MÃO DE OBRA (CONTA-CORRENTE POR EMPREITEIRO)
+// ============================================================================
+function GestaoMaoDeObraView({
+  projects,
+  updateProjectById,
+  contractorPayments,
+  addContractorPayment,
+  deleteContractorPayment,
+  allContractorNames
+}) {
+  // Form 1: Lançar Pagamento / Medição (Débito) — somente Data, Nome, Descrição e Valor
+  const [payDate, setPayDate] = useState(todayISO());
+  const [payContractor, setPayContractor] = useState(allContractorNames[0] || '');
+  const [payDesc, setPayDesc] = useState('');
+  const [payAmount, setPayAmount] = useState('');
+
+  // Form 2: Lançar Valor de Obra / Aditivo (Crédito)
+  const [credProjectId, setCredProjectId] = useState(projects[0]?.id || '');
+  const [credGroup, setCredGroup] = useState('');
+  const [credDate, setCredDate] = useState(todayISO());
+  const [credRef, setCredRef] = useState('');
+  const [credAmount, setCredAmount] = useState('');
+
+  // Drill-down por empreiteiro no extrato
+  const [expandedContractor, setExpandedContractor] = useState(null);
+
+  const selectedCredProject = projects.find((p) => p.id === credProjectId) || projects[0] || null;
+  const credProjectGroups = selectedCredProject ? getProjectLaborGroups(selectedCredProject) : [];
+
+  useEffect(() => {
+    if (credProjectGroups.length > 0 && !credProjectGroups.includes(credGroup)) {
+      setCredGroup(credProjectGroups[0]);
+    }
+  }, [credProjectId, projects]);
+
+  const handleAddDebit = (e) => {
+    e.preventDefault();
+    const val = parseFloat(payAmount);
+    if (!payContractor.trim() || !val || val <= 0) return;
+    addContractorPayment({
+      id: `cp-${Date.now()}`,
+      date: payDate || todayISO(),
+      contractorName: payContractor.trim(),
+      description: payDesc.trim() || 'Pagamento / Medição',
+      amount: val
+    });
+    setPayDesc('');
+    setPayAmount('');
+  };
+
+  const handleAddCredit = (e) => {
+    e.preventDefault();
+    const val = parseFloat(credAmount);
+    if (!selectedCredProject || !credGroup || !val || val <= 0) return;
+    const item = {
+      id: `la-${Date.now()}`,
+      date: credDate || todayISO(),
+      group: credGroup,
+      type: 'aditivo',
+      amount: val,
+      reference: credRef.trim() || 'Valor de Obra / Aditivo'
+    };
+    updateProjectById(selectedCredProject.id, {
+      laborAdditives: [...(selectedCredProject.laborAdditives || []), item]
+    });
+    setCredRef('');
+    setCredAmount('');
+  };
+
+  // Consolidação da Conta-Corrente por Empreiteiro (ordenado pelo maior valor de obra)
+  const contractorAccounts = useMemo(() => {
+    const map = {};
+    const ensure = (name) => {
+      const key = (name || 'Sem Empreiteiro').trim() || 'Sem Empreiteiro';
+      if (!map[key]) {
+        map[key] = { name: key, totalCredits: 0, totalDebits: 0, entries: [] };
+      }
+      return map[key];
+    };
+
+    projects.forEach((p) => {
+      const groups = getProjectLaborGroups(p);
+      groups.forEach((g) => {
+        const cname = p.laborContractors?.[g] || `${g} (${p.nickname})`;
+        const base = Number(p.laborBudgets?.[g]) || 0;
+        if (base > 0) {
+          const acc = ensure(cname);
+          acc.totalCredits += base;
+          acc.entries.push({
+            id: `base-${p.id}-${g}`,
+            date: p.laborDates?.[g]?.start || p.startDate || '',
+            type: 'credito',
+            label: `${p.nickname} • ${g} (Orçamento Base)`,
+            amount: base,
+            deletable: false
+          });
+        }
+        (p.laborAdditives || [])
+          .filter((a) => a.group === g)
+          .forEach((a) => {
+            const val = a.type === 'deducao' ? -(Number(a.amount) || 0) : Number(a.amount) || 0;
+            const acc = ensure(cname);
+            acc.totalCredits += val;
+            acc.entries.push({
+              id: a.id,
+              date: a.date || '',
+              type: val >= 0 ? 'credito' : 'debito',
+              label: `${p.nickname} • ${g} — ${a.reference || 'Aditivo'}`,
+              amount: Math.abs(val),
+              deletable: false
+            });
+          });
+        (p.laborPayments || [])
+          .filter((lp) => lp.group === g)
+          .forEach((lp) => {
+            const val = Number(lp.amount) || 0;
+            const acc = ensure(cname);
+            acc.totalDebits += val;
+            acc.entries.push({
+              id: lp.id,
+              date: lp.date || '',
+              type: 'debito',
+              label: `${p.nickname} • ${g} — ${lp.description || 'Pagamento'}`,
+              amount: val,
+              deletable: false
+            });
+          });
+      });
+    });
+
+    (contractorPayments || []).forEach((cp) => {
+      const acc = ensure(cp.contractorName);
+      const val = Number(cp.amount) || 0;
+      acc.totalDebits += val;
+      acc.entries.push({
+        id: cp.id,
+        date: cp.date || '',
+        type: 'debito',
+        label: cp.description || 'Pagamento / Medição',
+        amount: val,
+        deletable: true
+      });
+    });
+
+    return Object.values(map)
+      .map((acc) => {
+        const entries = [...acc.entries].sort((a, b) =>
+          String(b.date || '').localeCompare(String(a.date || ''))
+        );
+        return {
+          ...acc,
+          balance: acc.totalCredits - acc.totalDebits,
+          entries
+        };
+      })
+      .sort((a, b) => b.totalCredits - a.totalCredits);
+  }, [projects, contractorPayments]);
+
+  return (
+    <div className="space-y-2.5">
+      {/* Formulários lado a lado: Débito (Simplificado) e Crédito */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+        {/* Form 1: Lançar Pagamento / Medição (Débito) */}
+        <form onSubmit={handleAddDebit} className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
+          <h3 className="text-xs font-black text-rose-800 border-b border-slate-200 pb-1">
+            Lançar Pagamento / Medição (Débito)
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <input
+              type="date"
+              value={payDate}
+              onChange={(e) => setPayDate(e.target.value)}
+              className="text-xs border border-slate-300 rounded px-2 py-1"
+              required
+            />
+            <input
+              type="text"
+              list="lazertec-empreiteiros-list"
+              placeholder="Nome do Empreiteiro"
+              value={payContractor}
+              onChange={(e) => setPayContractor(e.target.value)}
+              className="text-xs font-bold border border-slate-300 rounded px-2 py-1"
+              required
+            />
+            <input
+              type="text"
+              placeholder="Descrição do pagamento"
+              value={payDesc}
+              onChange={(e) => setPayDesc(e.target.value)}
+              className="text-xs border border-slate-300 rounded px-2 py-1"
+            />
+            <input
+              type="number"
+              step="0.01"
+              placeholder="Valor R$"
+              value={payAmount}
+              onChange={(e) => setPayAmount(e.target.value)}
+              className="text-xs font-black border border-slate-300 rounded px-2 py-1"
+              required
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full bg-rose-700 hover:bg-rose-800 text-white text-xs font-black py-1.5 rounded"
+          >
+            + Registrar Pagamento (Débito)
+          </button>
+        </form>
+
+        {/* Form 2: Lançar Valor de Obra / Aditivo (Crédito) */}
+        <form onSubmit={handleAddCredit} className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
+          <h3 className="text-xs font-black text-[#0050A5] border-b border-slate-200 pb-1">
+            Lançar Valor de Obra / Aditivo (Crédito)
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+            <select
+              value={credProjectId}
+              onChange={(e) => setCredProjectId(e.target.value)}
+              className="text-xs font-bold border border-slate-300 rounded px-2 py-1 bg-white"
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>{p.nickname}</option>
+              ))}
+            </select>
+            <select
+              value={credGroup}
+              onChange={(e) => setCredGroup(e.target.value)}
+              className="text-xs font-bold border border-slate-300 rounded px-2 py-1 bg-white"
+            >
+              {credProjectGroups.map((g) => (
+                <option key={g} value={g}>{g}</option>
+              ))}
+            </select>
+            <input
+              type="date"
+              value={credDate}
+              onChange={(e) => setCredDate(e.target.value)}
+              className="text-xs border border-slate-300 rounded px-2 py-1"
+            />
+            <input
+              type="number"
+              step="0.01"
+              placeholder="Valor R$"
+              value={credAmount}
+              onChange={(e) => setCredAmount(e.target.value)}
+              className="text-xs font-black border border-slate-300 rounded px-2 py-1"
+              required
+            />
+            <input
+              type="text"
+              placeholder="Referência / Descrição do aditivo"
+              value={credRef}
+              onChange={(e) => setCredRef(e.target.value)}
+              className="sm:col-span-2 text-xs border border-slate-300 rounded px-2 py-1"
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full bg-[#0050A5] hover:bg-[#003f82] text-white text-xs font-black py-1.5 rounded"
+          >
+            + Lançar Crédito / Aditivo
+          </button>
+        </form>
+      </div>
+
+      {/* Extrato Conta-Corrente Organizado por Empreiteiro (Maior Valor de Obra + Drill-Down por Data) */}
+      <div className="bg-white border border-slate-300 rounded-lg overflow-hidden shadow-xs">
+        <div className="px-3 py-1.5 bg-[#041028] text-white flex items-center justify-between">
+          <h3 className="text-xs font-black flex items-center gap-1.5">
+            <Wallet className="w-3.5 h-3.5 text-[#00A2C9]" />
+            Extrato Conta-Corrente por Empreiteiro (Ordenado por Maior Valor de Obra)
+          </h3>
+        </div>
+        <div className="divide-y divide-slate-200">
+          {contractorAccounts.length === 0 ? (
+            <div className="text-center py-6 text-xs text-slate-500">Nenhum lançamento de mão de obra encontrado.</div>
+          ) : (
+            contractorAccounts.map((acc) => {
+              const isOpen = expandedContractor === acc.name;
+              return (
+                <div key={acc.name}>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedContractor(isOpen ? null : acc.name)}
+                    className="w-full px-3 py-2 hover:bg-blue-50/40 text-left flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-[160px]">
+                      {isOpen ? <ChevronDown className="w-4 h-4 text-[#0050A5]" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
+                      <div>
+                        <div className="text-xs font-black text-slate-950">{acc.name}</div>
+                        <div className="text-[10px] text-slate-600">{acc.entries.length} lançamento(s)</div>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                      <div className="text-right">
+                        <div className="text-[9px] font-bold text-slate-500">Valor de Obra</div>
+                        <div className="font-black text-[#0050A5]">{formatBRL(acc.totalCredits)}</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[9px] font-bold text-slate-500">Pago (Débitos)</div>
+                        <div className="font-black text-rose-700">{formatBRL(acc.totalDebits)}</div>
+                      </div>
+                      <div className="text-right min-w-[90px]">
+                        <div className="text-[9px] font-bold text-slate-500">Saldo Atual</div>
+                        <div className={`font-black ${acc.balance >= 0 ? 'text-emerald-800' : 'text-rose-800'}`}>
+                          {formatBRL(acc.balance)}
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+
+                  {isOpen && (
+                    <div className="bg-slate-50 border-t border-slate-200 px-3 py-2 space-y-1">
+                      <div className="text-[10px] font-bold text-slate-500 uppercase">
+                        Lançamentos (Data mais recente → mais antiga)
+                      </div>
+                      {acc.entries.map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="bg-white border border-slate-200 rounded px-2.5 py-1 flex items-center justify-between gap-2 text-[11px]"
+                        >
+                          <div className="min-w-0 flex items-center gap-2">
+                            <span className="font-bold text-slate-500 shrink-0">{formatDateBR(entry.date)}</span>
+                            <span className="text-slate-900 truncate">{entry.label}</span>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className={`font-black ${entry.type === 'credito' ? 'text-[#0050A5]' : 'text-rose-700'}`}>
+                              {entry.type === 'credito' ? '+' : '-'} {formatBRL(entry.amount)}
+                            </span>
+                            {entry.deletable && (
+                              <button
+                                type="button"
+                                onClick={() => deleteContractorPayment(entry.id)}
+                                className="text-slate-400 hover:text-rose-700"
+                                title="Excluir pagamento"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      <datalist id="lazertec-empreiteiros-list">
+        {allContractorNames.map((n) => <option key={n} value={n} />)}
+      </datalist>
+    </div>
+  );
+}
+
+// ============================================================================
+// VISÃO GERAL: PAINEL GERAL (9 KPIs, 2 GRÁFICOS E CARDS DE OBRA)
 // ============================================================================
 function OverviewPanel({ projects, onSelectProject, onRequestDeleteProject, onOpenDrillDown }) {
   const portfolio = useMemo(() => {
@@ -1901,7 +1948,7 @@ function OverviewPanel({ projects, onSelectProject, onRequestDeleteProject, onOp
     };
   }, [projects]);
 
-  // Dados para Gráfico Mensal (Faturamento x Despesas) — Escala fixa de 12 meses móveis
+  // Gráfico Mensal (Faturamento x Despesas) — Escala fixa de 12 meses móveis
   const monthlyData = useMemo(() => {
     const now = new Date();
     const months = [];
@@ -1918,9 +1965,7 @@ function OverviewPanel({ projects, onSelectProject, onRequestDeleteProject, onOp
     const addMonth = (iso, field, amount) => {
       if (!iso || !amount) return;
       const ym = String(iso).slice(0, 7);
-      if (map[ym]) {
-        map[ym][field] += Number(amount) || 0;
-      }
+      if (map[ym]) map[ym][field] += Number(amount) || 0;
     };
 
     projects.forEach((p) => {
@@ -1934,7 +1979,7 @@ function OverviewPanel({ projects, onSelectProject, onRequestDeleteProject, onOp
     return { list: months, maxVal };
   }, [projects]);
 
-  // Escala % dinâmica para o Comparativo Financeiro por Obra (mínimo 100%)
+  // Escala % dinâmica para Comparativo Financeiro por Obra
   const maxCompPct = useMemo(() => {
     let maxP = 100;
     projects.forEach((p) => {
@@ -1950,68 +1995,67 @@ function OverviewPanel({ projects, onSelectProject, onRequestDeleteProject, onOp
   }, [projects]);
 
   return (
-    <div className="space-y-3">
-      {/* 9 Indicadores Clicáveis na Visão Geral */}
+    <div className="space-y-2">
       <KpiStrip metrics={portfolio} onOpenDrillDown={onOpenDrillDown} isOverview />
 
-      {/* Faixa de Gráficos: Mensal (12 meses móveis) + Comparativo Financeiro por Obra (%) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+      {/* Faixa de Gráficos */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
         {/* Gráfico 1: Barras Mensal — 12 Meses Móveis */}
-        <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <h3 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-              <BarChart3 className="w-3.5 h-3.5 text-[#00A2C9]" />
+        <div className="bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs">
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <h3 className="text-xs font-black text-slate-950 flex items-center gap-1.5">
+              <BarChart3 className="w-3.5 h-3.5 text-[#007B9E]" />
               Mensal: Faturamento × Despesas
             </h3>
-            <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+            <span className="text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
               12 meses móveis
             </span>
           </div>
 
-          <div className="h-36 flex items-end justify-between gap-1 pt-4 px-0.5 overflow-x-auto">
+          <div className="h-32 flex items-end justify-between gap-1 pt-2 px-0.5 overflow-x-auto">
             {monthlyData.list.map((d) => {
               const revH = d.revenue > 0 ? Math.max(4, (d.revenue / monthlyData.maxVal) * 100) : 0;
               const expH = d.expense > 0 ? Math.max(4, (d.expense / monthlyData.maxVal) * 100) : 0;
               const [y, m] = d.ym.split('-');
               return (
                 <div key={d.ym} className="flex-1 min-w-[26px] flex flex-col items-center h-full justify-end">
-                  <div className="w-full flex items-end justify-center gap-0.5 h-24">
+                  <div className="w-full flex items-end justify-center gap-0.5 h-22">
                     <div
-                      className="w-2.5 sm:w-3 bg-[#00A2C9] rounded-t transition-all"
+                      className="w-2.5 sm:w-3 bg-[#007B9E] rounded-t transition-all"
                       style={{ height: `${revH}%` }}
                       title={`${m}/${y} • Faturamento: ${formatBRL(d.revenue)}`}
                     />
                     <div
-                      className="w-2.5 sm:w-3 bg-rose-500 rounded-t transition-all"
+                      className="w-2.5 sm:w-3 bg-rose-600 rounded-t transition-all"
                       style={{ height: `${expH}%` }}
                       title={`${m}/${y} • Despesas: ${formatBRL(d.expense)}`}
                     />
                   </div>
-                  <div className="text-[9px] font-bold text-slate-600 mt-1 whitespace-nowrap">{`${m}/${y.slice(2)}`}</div>
+                  <div className="text-[9px] font-bold text-slate-700 mt-0.5 whitespace-nowrap">{`${m}/${y.slice(2)}`}</div>
                 </div>
               );
             })}
           </div>
-          <div className="flex items-center justify-center gap-4 mt-2 pt-1.5 border-t border-slate-100 text-[10px] font-bold text-slate-600">
-            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-[#00A2C9]" /> Faturamento (Recebimentos)</span>
-            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-rose-500" /> Despesas Realizadas</span>
+          <div className="flex items-center justify-center gap-4 mt-1.5 pt-1 border-t border-slate-200 text-[10px] font-bold text-slate-700">
+            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-[#007B9E]" /> Faturamento (Recebimentos)</span>
+            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-rose-600" /> Despesas Realizadas</span>
           </div>
         </div>
 
-        {/* Gráfico 2: Comparativo Financeiro por Obra (Escala %) */}
-        <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+        {/* Gráfico 2: Comparativo Financeiro por Obra (%) */}
+        <div className="bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs">
+          <div className="flex items-center justify-between mb-1.5">
+            <h3 className="text-xs font-black text-slate-950 flex items-center gap-1.5">
               <TrendingUp className="w-3.5 h-3.5 text-[#0050A5]" />
               Comparativo Financeiro por Obra (%)
             </h3>
-            <div className="flex items-center gap-2 text-[9px] font-bold text-slate-500">
-              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-xs bg-[#0050A5]" /> Venda (100%)</span>
-              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-xs bg-emerald-500" /> Recebido %</span>
-              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-xs bg-rose-500" /> Custos %</span>
+            <div className="flex items-center gap-2 text-[9px] font-bold text-slate-600">
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-xs bg-[#0050A5]" /> Venda</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-xs bg-emerald-600" /> Rec %</span>
+              <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-xs bg-rose-600" /> Cust %</span>
             </div>
           </div>
-          <div className="space-y-2.5 max-h-40 overflow-y-auto pr-1">
+          <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
             {projects.map((p) => {
               const m = calcProjectMetrics(p);
               const salePct = m.grossSale > 0 ? 100 : 0;
@@ -2019,37 +2063,28 @@ function OverviewPanel({ projects, onSelectProject, onRequestDeleteProject, onOp
               const costPct = m.grossSale > 0 ? (m.actualCosts / m.grossSale) * 100 : 0;
               return (
                 <div key={p.id} className="space-y-0.5">
-                  <div className="flex justify-between text-[10px] font-bold text-slate-700 gap-2">
+                  <div className="flex justify-between text-[10px] font-bold text-slate-800 gap-2 leading-tight">
                     <span className="truncate">{p.nickname}</span>
-                    <span className="text-slate-500 shrink-0">
-                      Rec <strong className="text-emerald-700">{recPct.toFixed(0)}%</strong> • Cust <strong className="text-rose-700">{costPct.toFixed(0)}%</strong>
+                    <span className="text-slate-600 shrink-0">
+                      Rec <strong className="text-emerald-800">{recPct.toFixed(0)}%</strong> • Cust <strong className="text-rose-800">{costPct.toFixed(0)}%</strong>
                     </span>
                   </div>
                   <div className="space-y-0.5">
-                    <div
-                      className="h-1.5 bg-slate-100 rounded-full overflow-hidden"
-                      title={`Venda Bruta: ${formatBRL(m.grossSale)} (100%)`}
-                    >
+                    <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden" title={`Venda Bruta: ${formatBRL(m.grossSale)} (100%)`}>
                       <div className="h-full bg-[#0050A5]" style={{ width: `${(salePct / maxCompPct) * 100}%` }} />
                     </div>
-                    <div
-                      className="h-1.5 bg-slate-100 rounded-full overflow-hidden"
-                      title={`Recebido: ${formatBRL(m.received)} (${recPct.toFixed(1)}%)`}
-                    >
-                      <div className="h-full bg-emerald-500" style={{ width: `${(recPct / maxCompPct) * 100}%` }} />
+                    <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden" title={`Recebido: ${formatBRL(m.received)} (${recPct.toFixed(1)}%)`}>
+                      <div className="h-full bg-emerald-600" style={{ width: `${(recPct / maxCompPct) * 100}%` }} />
                     </div>
-                    <div
-                      className="h-1.5 bg-slate-100 rounded-full overflow-hidden"
-                      title={`Custos Atuais: ${formatBRL(m.actualCosts)} (${costPct.toFixed(1)}%)`}
-                    >
-                      <div className="h-full bg-rose-500" style={{ width: `${(costPct / maxCompPct) * 100}%` }} />
+                    <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden" title={`Custos Atuais: ${formatBRL(m.actualCosts)} (${costPct.toFixed(1)}%)`}>
+                      <div className="h-full bg-rose-600" style={{ width: `${(costPct / maxCompPct) * 100}%` }} />
                     </div>
                   </div>
                 </div>
               );
             })}
           </div>
-          <div className="flex justify-between text-[9px] font-bold text-slate-400 mt-2 pt-1 border-t border-slate-100">
+          <div className="flex justify-between text-[9px] font-bold text-slate-500 mt-1.5 pt-1 border-t border-slate-200">
             <span>0%</span>
             <span>{Math.round(maxCompPct / 2)}%</span>
             <span>{maxCompPct}%</span>
@@ -2058,85 +2093,77 @@ function OverviewPanel({ projects, onSelectProject, onRequestDeleteProject, onOp
       </div>
 
       {/* Cards de Resumo das Obras */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
         {projects.map((p) => {
           const m = calcProjectMetrics(p);
           return (
             <div
               key={p.id}
-              className="bg-white border border-slate-200 hover:border-[#00A2C9] rounded-xl p-3 shadow-sm transition flex flex-col justify-between gap-2.5"
+              className="bg-white border border-slate-300 hover:border-[#0050A5] rounded-xl p-2.5 shadow-xs transition flex flex-col justify-between gap-2"
             >
-              {/* Cabeçalho do Card */}
-              <div className="flex items-start justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => onSelectProject(p.id)}
-                  className="text-left min-w-0 flex-1 group"
-                >
+              <div className="flex items-start justify-between gap-2 leading-tight">
+                <button type="button" onClick={() => onSelectProject(p.id)} className="text-left min-w-0 flex-1 group">
                   <div className="flex items-center gap-1.5">
-                    <h4 className="text-sm font-black text-[#041028] group-hover:text-[#0050A5] truncate">
+                    <h4 className="text-[13px] font-black text-[#041028] group-hover:text-[#0050A5] truncate">
                       {p.nickname}
                     </h4>
                     {m.isOverdue && (
-                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 shrink-0">
+                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-200 shrink-0">
                         Atraso {m.daysOverdue}d
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-slate-500 truncate">
+                  <div className="text-[10.5px] text-slate-600 truncate">
                     {p.client || 'Cliente não informado'} • {p.neighborhood || p.address || 'Sem local'}
                   </div>
-                  <span className="inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-[#0050A5] border border-sky-200">
+                  <span className="inline-block mt-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-[#0050A5] border border-blue-200">
                     {p.stage}
                   </span>
                 </button>
                 <div className="text-right shrink-0">
-                  <div className="text-[9px] font-bold uppercase text-slate-400">Venda Bruta</div>
+                  <div className="text-[9px] font-bold uppercase text-slate-500">Venda Bruta</div>
                   <div className="text-xs font-black text-[#041028]">{formatBRL(m.grossSale)}</div>
                 </div>
               </div>
 
-              {/* 3 Gráficos Circulares */}
-              <div className="grid grid-cols-3 gap-1 bg-slate-50/80 rounded-lg py-2 px-1 border border-slate-100">
-                <MiniRing pct={m.pctReceived} color="#10b981" label="Recebido" sublabel={formatCompactBRL(m.received)} />
-                <MiniRing pct={m.pctActualCosts} color="#f43f5e" label="Custos Atuais" sublabel={formatCompactBRL(m.actualCosts)} />
-                <MiniRing pct={m.pctSchedule} color={m.isOverdue ? '#e11d48' : '#00A2C9'} label="Prazo" sublabel={formatDateBR(p.dueDate)} />
+              <div className="grid grid-cols-3 gap-1 bg-slate-100/90 rounded-lg py-1.5 px-1 border border-slate-200">
+                <MiniRing pct={m.pctReceived} color="#059669" label="Recebido" sublabel={formatCompactBRL(m.received)} />
+                <MiniRing pct={m.pctActualCosts} color="#e11d48" label="Custos Atuais" sublabel={formatCompactBRL(m.actualCosts)} />
+                <MiniRing pct={m.pctSchedule} color={m.isOverdue ? '#be123c' : '#007B9E'} label="Prazo" sublabel={formatDateBR(p.dueDate)} />
               </div>
 
-              {/* Previsão de Gastos (Material, MDO e Total) */}
-              <div className="bg-amber-50/70 border border-amber-200/80 rounded-lg p-2 space-y-1">
-                <div className="text-[9px] font-black uppercase tracking-wider text-amber-800">
+              <div className="bg-amber-50 border border-amber-300 rounded-lg p-1.5 space-y-1">
+                <div className="text-[9px] font-black uppercase tracking-wider text-amber-900 leading-none">
                   Previsão de Gastos Restantes
                 </div>
-                <div className="grid grid-cols-3 gap-1 text-center">
-                  <div className="bg-white/80 rounded px-1 py-1 border border-amber-100">
-                    <div className="text-[8px] font-bold text-slate-500">Material/Equip</div>
-                    <div className="text-[11px] font-black text-amber-800">{formatCompactBRL(m.materialEquipForecast)}</div>
+                <div className="grid grid-cols-3 gap-1 text-center leading-tight">
+                  <div className="bg-white rounded px-1 py-0.5 border border-amber-200">
+                    <div className="text-[8.5px] font-bold text-slate-600">Material/Equip</div>
+                    <div className="text-[11px] font-black text-amber-900">{formatCompactBRL(m.materialEquipForecast)}</div>
                   </div>
-                  <div className="bg-white/80 rounded px-1 py-1 border border-amber-100">
-                    <div className="text-[8px] font-bold text-slate-500">Saldo MDO</div>
-                    <div className="text-[11px] font-black text-amber-800">{formatCompactBRL(m.laborForecast)}</div>
+                  <div className="bg-white rounded px-1 py-0.5 border border-amber-200">
+                    <div className="text-[8.5px] font-bold text-slate-600">Saldo MDO</div>
+                    <div className="text-[11px] font-black text-amber-900">{formatCompactBRL(m.laborForecast)}</div>
                   </div>
-                  <div className="bg-amber-100/80 rounded px-1 py-1 border border-amber-300">
-                    <div className="text-[8px] font-black text-amber-900">Total Previsto</div>
+                  <div className="bg-amber-100 rounded px-1 py-0.5 border border-amber-400">
+                    <div className="text-[8.5px] font-black text-amber-950">Total Previsto</div>
                     <div className="text-[11px] font-black text-amber-950">{formatCompactBRL(m.forecastCosts)}</div>
                   </div>
                 </div>
               </div>
 
-              {/* Rodapé do Card */}
-              <div className="flex items-center justify-between pt-1 border-t border-slate-100">
+              <div className="flex items-center justify-between pt-1 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => onRequestDeleteProject(p)}
-                  className="text-[11px] font-bold text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-2 py-1 rounded flex items-center gap-1 transition"
+                  className="text-[11px] font-bold text-rose-700 hover:text-rose-900 hover:bg-rose-50 px-1.5 py-0.5 rounded flex items-center gap-1 transition"
                 >
-                  <Trash2 className="w-3.5 h-3.5" /> Excluir Obra
+                  <Trash2 className="w-3.5 h-3.5" /> Excluir
                 </button>
                 <button
                   type="button"
                   onClick={() => onSelectProject(p.id)}
-                  className="text-[11px] font-black text-white bg-[#0050A5] hover:bg-[#003f82] px-3 py-1 rounded-lg flex items-center gap-1 transition"
+                  className="text-[11px] font-black text-white bg-[#0050A5] hover:bg-[#003f82] px-2.5 py-1 rounded-lg flex items-center gap-1 transition"
                 >
                   Abrir Obra <ChevronRight className="w-3.5 h-3.5" />
                 </button>
@@ -2152,7 +2179,7 @@ function OverviewPanel({ projects, onSelectProject, onRequestDeleteProject, onOp
 // ============================================================================
 // ABA 1: 1 PÁGINA (RESUMO ONE-PAGE DA OBRA)
 // ============================================================================
-function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown }) {
+function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown, onPreviewAttachment }) {
   const m = calcProjectMetrics(project);
   const groups = getProjectLaborGroups(project);
   const [showAddLog, setShowAddLog] = useState(false);
@@ -2207,16 +2234,32 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown }) 
   };
 
   return (
-    <div className="space-y-2.5">
-      {/* Mesmos 9 indicadores da Visão Geral com Drill-Down */}
+    <div className="space-y-2">
       <KpiStrip metrics={m} onOpenDrillDown={onOpenDrillDown} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
         {/* Coluna 1: Andamento da Obra (Ultra-Compacto) e Checklists */}
-        <div className="bg-white border border-slate-200 rounded-lg p-2.5 space-y-2 shadow-sm">
-          <div className="flex items-center justify-between gap-1 border-b border-slate-100 pb-1">
-            <span className="text-xs font-black text-slate-900">Andamento da Obra</span>
+        <div className="bg-white border border-slate-300 rounded-lg p-2 space-y-1.5 shadow-xs">
+          <div className="flex items-center justify-between gap-1 border-b border-slate-200 pb-1">
+            <span className="text-xs font-black text-slate-950">Andamento da Obra</span>
             <div className="flex items-center gap-1.5">
+              {project.attachments?.projects && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPreviewAttachment({
+                      label: 'Projetos (Estrutural / Hidráulico)',
+                      field: 'projects',
+                      name: project.attachments.projects,
+                      fileData: project.attachmentFiles?.projects || null
+                    })
+                  }
+                  className="text-[10px] font-black px-1.5 py-0.5 rounded bg-cyan-50 border border-[#007B9E] text-[#0050A5] hover:bg-cyan-100 flex items-center gap-0.5"
+                  title="Visualizar projeto anexado"
+                >
+                  <Eye className="w-3 h-3" /> Projeto
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -2228,39 +2271,34 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown }) 
                 {showAddLog ? <X className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
                 {showAddLog ? 'Fechar' : 'Atualizar'}
               </button>
-              <button type="button" onClick={() => onNavigateTab('cadastro')} className="text-[10px] font-bold text-[#0050A5] hover:underline">
-                Cadastro →
-              </button>
             </div>
           </div>
 
-          {/* Etapa Atual em 1 linha compacta */}
           <div className="flex items-center gap-1.5">
-            <span className="text-[10px] font-bold text-slate-500 shrink-0">Etapa:</span>
+            <span className="text-[10px] font-bold text-slate-600 shrink-0">Etapa:</span>
             <select
               value={project.stage}
               onChange={(e) => updateProject({ stage: e.target.value })}
-              className="flex-1 min-w-0 text-[11px] font-bold border border-slate-200 rounded px-2 py-1 bg-sky-50/60 text-[#0050A5]"
+              className="flex-1 min-w-0 text-[11px] font-bold border border-slate-300 rounded px-1.5 py-0.5 bg-blue-50/70 text-[#0050A5]"
             >
               {STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </div>
 
-          {/* Formulário rápido expansível */}
           {showAddLog && (
-            <form onSubmit={handleAddLog} className="bg-sky-50/50 border border-sky-200 rounded p-1.5 space-y-1">
+            <form onSubmit={handleAddLog} className="bg-blue-50/60 border border-blue-200 rounded p-1.5 space-y-1">
               <div className="grid grid-cols-2 gap-1">
                 <input
                   type="date"
                   value={newLogDate}
                   onChange={(e) => setNewLogDate(e.target.value)}
-                  className="text-[10px] border border-slate-200 rounded px-1.5 py-0.5 bg-white"
+                  className="text-[10px] border border-slate-300 rounded px-1.5 py-0.5 bg-white"
                   required
                 />
                 <select
                   value={newLogStage}
                   onChange={(e) => setNewLogStage(e.target.value)}
-                  className="text-[10px] font-bold border border-slate-200 rounded px-1 py-0.5 bg-white"
+                  className="text-[10px] font-bold border border-slate-300 rounded px-1 py-0.5 bg-white"
                 >
                   {STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
@@ -2271,7 +2309,7 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown }) 
                   placeholder="Observação da atualização..."
                   value={newLogDesc}
                   onChange={(e) => setNewLogDesc(e.target.value)}
-                  className="flex-1 text-[10px] border border-slate-200 rounded px-1.5 py-0.5 bg-white"
+                  className="flex-1 text-[10px] border border-slate-300 rounded px-1.5 py-0.5 bg-white"
                   autoFocus
                 />
                 <button
@@ -2284,10 +2322,9 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown }) 
             </form>
           )}
 
-          {/* Lista ultra-compacta de histórico (1 linha por registro, clique para editar) */}
-          <div className="divide-y divide-slate-100 border border-slate-100 rounded max-h-40 overflow-y-auto">
+          <div className="divide-y divide-slate-200 border border-slate-200 rounded max-h-36 overflow-y-auto">
             {history.length === 0 ? (
-              <div className="text-[10px] text-slate-400 text-center py-2">
+              <div className="text-[10px] text-slate-500 text-center py-1.5">
                 Nenhum registro lançado. Clique em <strong>+ Atualizar</strong>.
               </div>
             ) : (
@@ -2295,25 +2332,25 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown }) 
                 const isEditing = editingLogId === item.id;
                 if (isEditing) {
                   return (
-                    <div key={item.id} className="p-1.5 bg-sky-50/40 space-y-1">
+                    <div key={item.id} className="p-1.5 bg-blue-50/50 space-y-1">
                       <div className="flex items-center gap-1">
                         <input
                           type="date"
                           value={item.date || ''}
                           onChange={(e) => handleUpdateLog(item.id, 'date', e.target.value)}
-                          className="text-[10px] font-bold border border-slate-200 rounded px-1 py-0.5 bg-white"
+                          className="text-[10px] font-bold border border-slate-300 rounded px-1 py-0.5 bg-white"
                         />
                         <select
                           value={item.stage || STAGES[0]}
                           onChange={(e) => handleUpdateLog(item.id, 'stage', e.target.value)}
-                          className="flex-1 min-w-0 text-[10px] font-bold text-[#0050A5] border border-slate-200 rounded px-1 py-0.5 bg-white"
+                          className="flex-1 min-w-0 text-[10px] font-bold text-[#0050A5] border border-slate-300 rounded px-1 py-0.5 bg-white"
                         >
                           {STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
                         </select>
                         <button
                           type="button"
                           onClick={() => setEditingLogId(null)}
-                          className="text-emerald-600 hover:bg-emerald-50 p-0.5 rounded shrink-0"
+                          className="text-emerald-700 hover:bg-emerald-50 p-0.5 rounded shrink-0"
                           title="Concluir edição"
                         >
                           <Check className="w-3.5 h-3.5" />
@@ -2324,7 +2361,7 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown }) 
                         placeholder="Observação..."
                         value={item.description || ''}
                         onChange={(e) => handleUpdateLog(item.id, 'description', e.target.value)}
-                        className="w-full text-[10px] text-slate-700 border border-slate-200 rounded px-1.5 py-0.5 bg-white"
+                        className="w-full text-[10px] text-slate-800 border border-slate-300 rounded px-1.5 py-0.5 bg-white"
                       />
                     </div>
                   );
@@ -2332,7 +2369,7 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown }) 
                 return (
                   <div
                     key={item.id}
-                    className="px-1.5 py-1 hover:bg-slate-50 flex items-center justify-between gap-1.5 text-[10px] group"
+                    className="px-1.5 py-0.5 hover:bg-slate-50 flex items-center justify-between gap-1.5 text-[10px] leading-tight group"
                   >
                     <button
                       type="button"
@@ -2340,10 +2377,10 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown }) 
                       className="flex-1 min-w-0 text-left flex items-center gap-1.5 truncate"
                       title="Clique para editar"
                     >
-                      <span className="font-bold text-slate-400 shrink-0">{formatDateBR(item.date).slice(0, 5)}</span>
+                      <span className="font-bold text-slate-500 shrink-0">{formatDateBR(item.date).slice(0, 5)}</span>
                       <span className="font-black text-[#0050A5] shrink-0 max-w-[115px] truncate">{item.stage}</span>
                       {item.description && (
-                        <span className="text-slate-600 truncate">— {item.description}</span>
+                        <span className="text-slate-700 truncate">— {item.description}</span>
                       )}
                     </button>
                     <div className="flex items-center gap-0.5 shrink-0 opacity-70 group-hover:opacity-100">
@@ -2370,43 +2407,43 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown }) 
             )}
           </div>
 
-          <div className="bg-slate-50 rounded p-1.5 border border-slate-100 space-y-1">
+          <div className="bg-slate-50 rounded p-1.5 border border-slate-200 space-y-1">
             <div className="flex justify-between text-[10px] font-bold">
-              <span className="text-slate-600">Checklists ({m.checklistDone}/{m.checklistTotal})</span>
+              <span className="text-slate-700">Checklists ({m.checklistDone}/{m.checklistTotal})</span>
               <button type="button" onClick={() => onNavigateTab('checklist')} className="text-[#0050A5] hover:underline">
                 {m.pctChecklist}% →
               </button>
             </div>
             <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
-              <div className="h-full bg-[#00A2C9]" style={{ width: `${m.pctChecklist}%` }} />
+              <div className="h-full bg-[#007B9E]" style={{ width: `${m.pctChecklist}%` }} />
             </div>
           </div>
         </div>
 
         {/* Coluna 2: Mão de Obra por Grupo */}
-        <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2 shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
-            <span className="text-xs font-black text-slate-900">Mão de Obra ({groups.length} grupos)</span>
+        <div className="bg-white border border-slate-300 rounded-lg p-2 space-y-1.5 shadow-xs">
+          <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+            <span className="text-xs font-black text-slate-950">Mão de Obra ({groups.length} grupos)</span>
             <button type="button" onClick={() => onNavigateTab('mdo')} className="text-[10px] font-bold text-[#0050A5] hover:underline">
               Gerenciar →
             </button>
           </div>
-          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+          <div className="space-y-1 max-h-44 overflow-y-auto pr-1">
             {groups.map((g) => {
               const b = calcContractorBudget(project, g);
               const cname = project.laborContractors?.[g];
               return (
-                <div key={g} className="text-[11px] space-y-0.5">
+                <div key={g} className="text-[10.5px] leading-tight space-y-0.5">
                   <div className="flex justify-between items-center">
-                    <span className="font-bold text-slate-800 truncate">
+                    <span className="font-bold text-slate-900 truncate">
                       {g}{cname ? ` • ${cname}` : ''}
                     </span>
-                    <span className="text-[10px] font-bold text-slate-500 shrink-0">
+                    <span className="text-[10px] font-bold text-slate-600 shrink-0">
                       {formatCompactBRL(b.paid)} / {formatCompactBRL(b.totalBudget)}
                     </span>
                   </div>
-                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-emerald-500" style={{ width: `${b.pct}%` }} />
+                  <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                    <div className="h-full bg-emerald-600" style={{ width: `${b.pct}%` }} />
                   </div>
                 </div>
               );
@@ -2414,37 +2451,37 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown }) 
           </div>
         </div>
 
-        {/* Coluna 3: Previsões, Materiais e Recebimentos */}
-        <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2 shadow-sm">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
-            <span className="text-xs font-black text-slate-900">Previsão & Suprimentos</span>
+        {/* Coluna 3: Previsões, Materiais e Suprimentos */}
+        <div className="bg-white border border-slate-300 rounded-lg p-2 space-y-1.5 shadow-xs">
+          <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+            <span className="text-xs font-black text-slate-950">Previsão & Suprimentos</span>
             <button type="button" onClick={() => onNavigateTab('materiais')} className="text-[10px] font-bold text-[#0050A5] hover:underline">
               Materiais →
             </button>
           </div>
-          <div className="grid grid-cols-3 gap-1.5 text-center bg-amber-50 border border-amber-200 rounded-lg p-2">
+          <div className="grid grid-cols-3 gap-1 text-center bg-amber-50 border border-amber-300 rounded-lg p-1.5 leading-tight">
             <div>
-              <div className="text-[9px] font-bold text-slate-500">Prev. Material</div>
-              <div className="text-xs font-black text-amber-800">{formatCompactBRL(m.materialEquipForecast)}</div>
+              <div className="text-[9px] font-bold text-slate-600">Prev. Material</div>
+              <div className="text-xs font-black text-amber-900">{formatCompactBRL(m.materialEquipForecast)}</div>
             </div>
             <div>
-              <div className="text-[9px] font-bold text-slate-500">Prev. MDO</div>
-              <div className="text-xs font-black text-amber-800">{formatCompactBRL(m.laborForecast)}</div>
+              <div className="text-[9px] font-bold text-slate-600">Prev. MDO</div>
+              <div className="text-xs font-black text-amber-900">{formatCompactBRL(m.laborForecast)}</div>
             </div>
             <div>
-              <div className="text-[9px] font-black text-amber-900">Prev. Total</div>
+              <div className="text-[9px] font-black text-amber-950">Prev. Total</div>
               <div className="text-xs font-black text-amber-950">{formatCompactBRL(m.forecastCosts)}</div>
             </div>
           </div>
-          <div className="space-y-1 text-[11px]">
-            <div className="font-bold text-slate-500 text-[10px] uppercase">Itens A Comprar</div>
+          <div className="space-y-0.5 text-[10.5px] leading-tight">
+            <div className="font-bold text-slate-600 text-[9.5px] uppercase">Itens A Comprar</div>
             {[...(project.materials || []), ...(project.equipment || [])]
               .filter((i) => i.status === 'A Comprar')
               .slice(0, 4)
               .map((i) => (
                 <div key={i.id} className="flex justify-between items-center py-0.5 border-b border-slate-100">
-                  <span className="truncate text-slate-700 pr-2">{i.item}</span>
-                  <span className="font-black text-amber-700 shrink-0">{formatCompactBRL(i.total)}</span>
+                  <span className="truncate text-slate-800 pr-2">{i.item}</span>
+                  <span className="font-black text-amber-800 shrink-0">{formatCompactBRL(i.total)}</span>
                 </div>
               ))}
           </div>
@@ -2495,18 +2532,18 @@ function PrazoAcordadoCard({ project, updateProject, compact = false }) {
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2.5 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
-        <h3 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
-          <Clock className="w-3.5 h-3.5 text-[#00A2C9]" />
+    <div className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-1">
+        <h3 className="text-xs font-black text-slate-950 flex items-center gap-1.5">
+          <Clock className="w-3.5 h-3.5 text-[#007B9E]" />
           Prazo Acordado
         </h3>
-        <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden bg-slate-50 text-[10px] font-black">
+        <div className="inline-flex rounded-lg border border-slate-300 overflow-hidden bg-slate-100 text-[10px] font-black">
           <button
             type="button"
             onClick={() => handleTypeChange('corridos')}
             className={`px-2 py-0.5 transition ${
-              deadlineType === 'corridos' ? 'bg-[#0050A5] text-white' : 'text-slate-600 hover:bg-slate-100'
+              deadlineType === 'corridos' ? 'bg-[#0050A5] text-white' : 'text-slate-700 hover:bg-slate-200'
             }`}
           >
             Dias Corridos
@@ -2515,7 +2552,7 @@ function PrazoAcordadoCard({ project, updateProject, compact = false }) {
             type="button"
             onClick={() => handleTypeChange('uteis')}
             className={`px-2 py-0.5 transition ${
-              deadlineType === 'uteis' ? 'bg-[#0050A5] text-white' : 'text-slate-600 hover:bg-slate-100'
+              deadlineType === 'uteis' ? 'bg-[#0050A5] text-white' : 'text-slate-700 hover:bg-slate-200'
             }`}
           >
             Dias Úteis
@@ -2523,18 +2560,18 @@ function PrazoAcordadoCard({ project, updateProject, compact = false }) {
         </div>
       </div>
 
-      <div className={`grid gap-2 ${compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-4'}`}>
+      <div className={`grid gap-1.5 ${compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-4'}`}>
         <div>
-          <label className="text-[10px] font-bold text-slate-500">Data de Início</label>
+          <label className="text-[10px] font-bold text-slate-600">Data de Início</label>
           <input
             type="date"
             value={project.startDate || ''}
             onChange={(e) => handleStartChange(e.target.value)}
-            className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+            className="w-full text-xs border border-slate-300 rounded px-2 py-1"
           />
         </div>
         <div>
-          <label className="text-[10px] font-bold text-slate-500">
+          <label className="text-[10px] font-bold text-slate-600">
             Prazo ({deadlineType === 'uteis' ? 'Dias Úteis' : 'Dias Corridos'})
           </label>
           <input
@@ -2543,46 +2580,44 @@ function PrazoAcordadoCard({ project, updateProject, compact = false }) {
             placeholder="Ex: 60"
             value={deadlineDays}
             onChange={(e) => handleDaysChange(e.target.value)}
-            className="w-full text-xs font-black border border-slate-200 rounded px-2 py-1.5"
+            className="w-full text-xs font-black border border-slate-300 rounded px-2 py-1"
           />
         </div>
         <div>
-          <label className="text-[10px] font-bold text-slate-500">Data Prevista de Término</label>
+          <label className="text-[10px] font-bold text-slate-600">Data Prevista de Término</label>
           <input
             type="date"
             value={project.dueDate || ''}
             onChange={(e) => updateProject({ dueDate: e.target.value })}
-            className="w-full text-xs font-bold text-[#0050A5] border border-slate-200 rounded px-2 py-1.5 bg-sky-50/40"
+            className="w-full text-xs font-bold text-[#0050A5] border border-slate-300 rounded px-2 py-1 bg-blue-50/50"
           />
         </div>
-        <div className="bg-sky-50/70 border border-sky-200 rounded-lg px-2.5 py-1.5 flex flex-col justify-center">
-          <div className="text-[9px] font-bold uppercase text-slate-500">Dias até a data atual</div>
+        <div className="bg-blue-50/80 border border-blue-200 rounded-lg px-2 py-1 flex flex-col justify-center leading-tight">
+          <div className="text-[9px] font-bold uppercase text-slate-600">Dias até a data atual</div>
           <div className="text-xs font-black text-[#0050A5]">
             {deadlineType === 'uteis' ? `${elapsedBusiness} dias úteis` : `${elapsedCalendar} dias corridos`}
           </div>
-          <div className="text-[9px] font-semibold text-slate-500">
+          <div className="text-[9px] font-semibold text-slate-600">
             {deadlineType === 'uteis' ? `${elapsedCalendar} corridos` : `${elapsedBusiness} úteis`} até hoje ({formatDateBR(today)})
           </div>
         </div>
       </div>
 
-      <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
-          <span className="text-slate-600">
-            Prazo Total: <strong className="text-slate-900">{m.daysTotal} corridos</strong> ({totalBusiness} úteis)
+      <div className="bg-slate-50 border border-slate-200 rounded-lg p-1.5 space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] font-bold">
+          <span className="text-slate-700">
+            Prazo Total: <strong className="text-slate-950">{m.daysTotal} corridos</strong> ({totalBusiness} úteis)
           </span>
-          <span className="text-[#0050A5]">
-            Progresso: {m.pctSchedule}%
-          </span>
+          <span className="text-[#0050A5]">Progresso: {m.pctSchedule}%</span>
         </div>
         <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
           <div
-            className={`h-full ${m.isOverdue ? 'bg-rose-600' : 'bg-[#00A2C9]'}`}
+            className={`h-full ${m.isOverdue ? 'bg-rose-600' : 'bg-[#007B9E]'}`}
             style={{ width: `${m.pctSchedule}%` }}
           />
         </div>
         {m.isOverdue && (
-          <div className="text-[11px] font-black text-rose-700 flex items-center gap-1 pt-0.5">
+          <div className="text-[10.5px] font-black text-rose-800 flex items-center gap-1">
             <AlertTriangle className="w-3.5 h-3.5" /> Obra com {m.daysOverdue} dias de atraso!
           </div>
         )}
@@ -2596,98 +2631,96 @@ function PrazoAcordadoCard({ project, updateProject, compact = false }) {
 // ============================================================================
 function TabDadosCadastrais({ project, updateProject }) {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
-      {/* Dados Acordados na Venda */}
-      <div className="lg:col-span-2 bg-white border border-slate-200 rounded-lg p-3 space-y-2.5 shadow-sm">
-        <h3 className="text-xs font-black text-slate-900 border-b border-slate-100 pb-1.5">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
+      <div className="lg:col-span-2 bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
+        <h3 className="text-xs font-black text-slate-950 border-b border-slate-200 pb-1">
           Dados Acordados na Venda
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
           <div>
-            <label className="text-[10px] font-bold text-slate-500">Apelido da Obra</label>
+            <label className="text-[10px] font-bold text-slate-600">Apelido da Obra</label>
             <input
               type="text"
               value={project.nickname || ''}
               onChange={(e) => updateProject({ nickname: e.target.value })}
-              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5 font-bold"
+              className="w-full text-xs border border-slate-300 rounded px-2 py-1 font-bold"
             />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-slate-500">Nome do Cliente</label>
+            <label className="text-[10px] font-bold text-slate-600">Nome do Cliente</label>
             <input
               type="text"
               value={project.client || ''}
               onChange={(e) => updateProject({ client: e.target.value })}
-              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+              className="w-full text-xs border border-slate-300 rounded px-2 py-1"
             />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-slate-500">Endereço</label>
+            <label className="text-[10px] font-bold text-slate-600">Endereço</label>
             <input
               type="text"
               value={project.address || ''}
               onChange={(e) => updateProject({ address: e.target.value })}
-              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+              className="w-full text-xs border border-slate-300 rounded px-2 py-1"
             />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-slate-500">Bairro / Condomínio</label>
+            <label className="text-[10px] font-bold text-slate-600">Bairro / Condomínio</label>
             <input
               type="text"
               value={project.neighborhood || ''}
               onChange={(e) => updateProject({ neighborhood: e.target.value })}
-              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+              className="w-full text-xs border border-slate-300 rounded px-2 py-1"
             />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-slate-500">Tipo de Piscina / Estrutura</label>
+            <label className="text-[10px] font-bold text-slate-600">Tipo de Piscina / Estrutura</label>
             <input
               type="text"
               value={project.poolType || ''}
               onChange={(e) => updateProject({ poolType: e.target.value })}
-              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+              className="w-full text-xs border border-slate-300 rounded px-2 py-1"
             />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-slate-500">Dimensões / Especificação</label>
+            <label className="text-[10px] font-bold text-slate-600">Dimensões / Especificação</label>
             <input
               type="text"
               value={project.dimensions || ''}
               onChange={(e) => updateProject({ dimensions: e.target.value })}
-              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+              className="w-full text-xs border border-slate-300 rounded px-2 py-1"
             />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-slate-500">Canal Comercial</label>
+            <label className="text-[10px] font-bold text-slate-600">Canal Comercial</label>
             <input
               type="text"
               value={project.channel || ''}
               onChange={(e) => updateProject({ channel: e.target.value })}
-              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+              className="w-full text-xs border border-slate-300 rounded px-2 py-1"
             />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-slate-500">Engenheiro / Responsável</label>
+            <label className="text-[10px] font-bold text-slate-600">Engenheiro / Responsável</label>
             <input
               type="text"
               value={project.manager || ''}
               onChange={(e) => updateProject({ manager: e.target.value })}
-              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+              className="w-full text-xs border border-slate-300 rounded px-2 py-1"
             />
           </div>
           <div className="sm:col-span-2">
-            <label className="text-[10px] font-bold text-slate-500">Observações Gerais Acordadas</label>
+            <label className="text-[10px] font-bold text-slate-600">Observações Gerais Acordadas</label>
             <textarea
               rows={2}
               value={project.notes || ''}
               onChange={(e) => updateProject({ notes: e.target.value })}
-              className="w-full text-xs border border-slate-200 rounded px-2 py-1.5"
+              className="w-full text-xs border border-slate-300 rounded px-2 py-1"
             />
           </div>
         </div>
       </div>
 
-      {/* Prazo Acordado */}
       <PrazoAcordadoCard project={project} updateProject={updateProject} compact />
     </div>
   );
@@ -2696,16 +2729,14 @@ function TabDadosCadastrais({ project, updateProject }) {
 // ============================================================================
 // ABA 3: VENDAS (VALORES, PRAZO ACORDADO, ADITIVOS, RECEBIMENTOS E ANEXOS)
 // ============================================================================
-function TabVenda({ project, updateProject }) {
+function TabVenda({ project, updateProject, onAttachFile, onPreviewAttachment }) {
   const m = calcProjectMetrics(project);
 
-  // Aditivos da Venda
   const [addDate, setAddDate] = useState(todayISO());
   const [addType, setAddType] = useState('aditivo');
   const [addAmount, setAddAmount] = useState('');
   const [addRef, setAddRef] = useState('');
 
-  // Recebimentos
   const [recDate, setRecDate] = useState(todayISO());
   const [recDesc, setRecDesc] = useState('');
   const [recAmount, setRecAmount] = useState('');
@@ -2741,188 +2772,139 @@ function TabVenda({ project, updateProject }) {
     setRecAmount('');
   };
 
-  const handleFileAttach = (field, e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    updateProject({
-      attachments: { ...(project.attachments || {}), [field]: file.name }
-    });
-  };
-
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {/* Bloco 1: Valores da Venda & Impostos */}
-      <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
-        <h3 className="text-xs font-black text-slate-900 border-b border-slate-100 pb-1.5 mb-2">
+      <div className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
+        <h3 className="text-xs font-black text-slate-950 border-b border-slate-200 pb-1">
           Valores da Venda & Impostos
         </h3>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           <div>
-            <label className="text-[10px] font-bold text-slate-500">Valor Contrato Base (R$)</label>
+            <label className="text-[10px] font-bold text-slate-600">Valor Base Contrato (R$)</label>
             <input
               type="number"
               step="0.01"
-              value={project.saleValue || 0}
-              onChange={(e) => updateProject({ saleValue: parseFloat(e.target.value) || 0 })}
-              className="w-full text-xs font-black border border-slate-200 rounded px-2 py-1.5"
+              value={project.baseSale || 0}
+              onChange={(e) => updateProject({ baseSale: parseFloat(e.target.value) || 0 })}
+              className="w-full text-xs font-black border border-slate-300 rounded px-2 py-1"
             />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-slate-500">Alíquota Imposto (%)</label>
+            <label className="text-[10px] font-bold text-slate-600">Imposto Estimado (%)</label>
             <input
               type="number"
               step="0.1"
               value={project.taxRate || 0}
               onChange={(e) => updateProject({ taxRate: parseFloat(e.target.value) || 0 })}
-              className="w-full text-xs font-bold border border-slate-200 rounded px-2 py-1.5"
+              className="w-full text-xs font-bold border border-slate-300 rounded px-2 py-1"
             />
           </div>
-          <div className="bg-sky-50 border border-sky-200 rounded p-2">
-            <div className="text-[9px] font-bold text-slate-500">Venda Bruta (c/ Adit.)</div>
+          <div className="bg-blue-50 border border-blue-200 rounded px-2 py-1">
+            <div className="text-[9.5px] font-bold text-slate-600">Venda Bruta Total</div>
             <div className="text-xs font-black text-[#0050A5]">{formatBRL(m.grossSale)}</div>
           </div>
-          <div className="bg-slate-50 border border-slate-200 rounded p-2">
-            <div className="text-[9px] font-bold text-slate-500">Imposto Estimado</div>
-            <div className="text-xs font-black text-rose-700">{formatBRL(m.estimatedTax)}</div>
+          <div className="bg-emerald-50 border border-emerald-200 rounded px-2 py-1">
+            <div className="text-[9.5px] font-bold text-emerald-800">Recebido ({m.pctReceived.toFixed(0)}%)</div>
+            <div className="text-xs font-black text-emerald-900">{formatBRL(m.received)}</div>
           </div>
-          <div className="bg-emerald-50 border border-emerald-200 rounded p-2">
-            <div className="text-[9px] font-bold text-slate-500">Venda Líquida</div>
-            <div className="text-xs font-black text-emerald-700">{formatBRL(m.netSale)}</div>
+          <div className="bg-amber-50 border border-amber-300 rounded px-2 py-1">
+            <div className="text-[9.5px] font-bold text-amber-900">Saldo a Receber</div>
+            <div className="text-xs font-black text-amber-950">{formatBRL(m.balanceToReceive)}</div>
           </div>
         </div>
       </div>
 
-      {/* Bloco 1.5: Prazo Acordado (Dias Úteis / Corridos + Dias até a data atual) */}
+      {/* Bloco 2: Prazo Acordado */}
       <PrazoAcordadoCard project={project} updateProject={updateProject} />
 
-      {/* Bloco 2: Aditivos/Deduções e Recebimentos */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-        {/* Aditivos & Deduções */}
-        <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2 shadow-sm">
-          <h3 className="text-xs font-black text-slate-900">Aditivos & Deduções da Venda</h3>
-          <form onSubmit={handleAddSaleAdditive} className="grid grid-cols-12 gap-1.5">
-            <input
-              type="date"
-              value={addDate}
-              onChange={(e) => setAddDate(e.target.value)}
-              className="col-span-4 text-xs border border-slate-200 rounded px-1.5 py-1"
-            />
-            <select
-              value={addType}
-              onChange={(e) => setAddType(e.target.value)}
-              className="col-span-4 text-xs border border-slate-200 rounded px-1.5 py-1 bg-white font-bold"
-            >
-              <option value="aditivo">+ Aditivo</option>
-              <option value="deducao">- Dedução</option>
+      {/* Bloco 3: Aditivos/Deduções e Recebimentos lado a lado */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+        {/* Aditivos & Deduções da Venda */}
+        <div className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
+          <h3 className="text-xs font-black text-slate-950 border-b border-slate-200 pb-1">
+            Aditivos & Deduções da Venda ({formatBRL(m.saleAdditives)})
+          </h3>
+          <form onSubmit={handleAddSaleAdditive} className="grid grid-cols-1 sm:grid-cols-12 gap-1">
+            <input type="date" value={addDate} onChange={(e) => setAddDate(e.target.value)} className="sm:col-span-3 text-xs border border-slate-300 rounded px-1.5 py-1" />
+            <select value={addType} onChange={(e) => setAddType(e.target.value)} className="sm:col-span-2 text-xs font-bold border border-slate-300 rounded px-1 py-1 bg-white">
+              <option value="aditivo">+ Adit.</option>
+              <option value="deducao">- Ded.</option>
             </select>
-            <input
-              type="number"
-              step="0.01"
-              placeholder="Valor R$"
-              value={addAmount}
-              onChange={(e) => setAddAmount(e.target.value)}
-              className="col-span-4 text-xs border border-slate-200 rounded px-1.5 py-1 font-bold"
-              required
-            />
-            <input
-              type="text"
-              placeholder="Referência / Descrição do aditivo..."
-              value={addRef}
-              onChange={(e) => setAddRef(e.target.value)}
-              className="col-span-9 text-xs border border-slate-200 rounded px-2 py-1"
-            />
-            <button type="submit" className="col-span-3 bg-[#0050A5] text-white rounded text-xs font-black py-1">
-              Incluir
-            </button>
+            <input type="number" step="0.01" placeholder="Valor R$" value={addAmount} onChange={(e) => setAddAmount(e.target.value)} className="sm:col-span-3 text-xs font-bold border border-slate-300 rounded px-1.5 py-1" required />
+            <input type="text" placeholder="Referência" value={addRef} onChange={(e) => setAddRef(e.target.value)} className="sm:col-span-3 text-xs border border-slate-300 rounded px-1.5 py-1" />
+            <button type="submit" className="sm:col-span-1 bg-[#0050A5] hover:bg-[#003f82] text-white text-xs font-black rounded py-1">+</button>
           </form>
-
-          <div className="divide-y divide-slate-100 max-h-40 overflow-y-auto">
-            {(project.saleAdditives || []).map((a) => (
-              <div key={a.id} className="py-1.5 flex items-center justify-between gap-2 text-xs">
-                <div className="min-w-0">
-                  <span className="text-[10px] text-slate-400 mr-1.5">{formatDateBR(a.date)}</span>
-                  <span className="font-bold text-slate-800">{a.reference}</span>
+          <div className="divide-y divide-slate-200 max-h-40 overflow-y-auto">
+            {(project.saleAdditives || []).length === 0 ? (
+              <div className="text-[11px] text-slate-500 text-center py-2">Nenhum aditivo ou dedução lançado.</div>
+            ) : (
+              (project.saleAdditives || []).map((a) => (
+                <div key={a.id} className="py-1 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-bold text-slate-500 mr-1.5">{formatDateBR(a.date)}</span>
+                    <span className="font-semibold text-slate-900">{a.reference}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className={`font-black ${a.type === 'deducao' ? 'text-rose-700' : 'text-emerald-700'}`}>
+                      {a.type === 'deducao' ? '-' : '+'} {formatBRL(a.amount)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateProject({ saleAdditives: (project.saleAdditives || []).filter((x) => x.id !== a.id) })}
+                      className="text-slate-400 hover:text-rose-700"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className={`font-black ${a.type === 'deducao' ? 'text-rose-600' : 'text-emerald-700'}`}>
-                    {a.type === 'deducao' ? '-' : '+'} {formatBRL(a.amount)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => updateProject({ saleAdditives: (project.saleAdditives || []).filter((x) => x.id !== a.id) })}
-                    className="text-slate-400 hover:text-rose-600"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
         {/* Recebimentos do Cliente */}
-        <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-black text-slate-900">Recebimentos do Cliente</h3>
-            <span className="text-[10px] font-black text-emerald-700">
-              Recebido: {formatBRL(m.received)} ({m.pctReceived.toFixed(0)}%)
-            </span>
-          </div>
-          <form onSubmit={handleAddReceipt} className="grid grid-cols-12 gap-1.5">
-            <input
-              type="date"
-              value={recDate}
-              onChange={(e) => setRecDate(e.target.value)}
-              className="col-span-4 text-xs border border-slate-200 rounded px-1.5 py-1"
-            />
-            <input
-              type="text"
-              placeholder="Parcela / Descrição"
-              value={recDesc}
-              onChange={(e) => setRecDesc(e.target.value)}
-              className="col-span-5 text-xs border border-slate-200 rounded px-2 py-1"
-            />
-            <input
-              type="number"
-              step="0.01"
-              placeholder="Valor R$"
-              value={recAmount}
-              onChange={(e) => setRecAmount(e.target.value)}
-              className="col-span-3 text-xs border border-slate-200 rounded px-1.5 py-1 font-bold"
-              required
-            />
-            <button type="submit" className="col-span-12 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-black py-1">
-              + Lançar Recebimento
-            </button>
+        <div className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
+          <h3 className="text-xs font-black text-slate-950 border-b border-slate-200 pb-1">
+            Recebimentos do Cliente ({formatBRL(m.received)})
+          </h3>
+          <form onSubmit={handleAddReceipt} className="grid grid-cols-1 sm:grid-cols-12 gap-1">
+            <input type="date" value={recDate} onChange={(e) => setRecDate(e.target.value)} className="sm:col-span-3 text-xs border border-slate-300 rounded px-1.5 py-1" />
+            <input type="text" placeholder="Descrição / Parcela" value={recDesc} onChange={(e) => setRecDesc(e.target.value)} className="sm:col-span-5 text-xs border border-slate-300 rounded px-1.5 py-1" />
+            <input type="number" step="0.01" placeholder="Valor R$" value={recAmount} onChange={(e) => setRecAmount(e.target.value)} className="sm:col-span-3 text-xs font-bold border border-slate-300 rounded px-1.5 py-1" required />
+            <button type="submit" className="sm:col-span-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded py-1">+</button>
           </form>
-
-          <div className="divide-y divide-slate-100 max-h-40 overflow-y-auto">
-            {(project.receipts || []).map((r) => (
-              <div key={r.id} className="py-1.5 flex items-center justify-between gap-2 text-xs">
-                <div className="min-w-0">
-                  <span className="text-[10px] text-slate-400 mr-1.5">{formatDateBR(r.date)}</span>
-                  <span className="font-bold text-slate-800">{r.description}</span>
+          <div className="divide-y divide-slate-200 max-h-40 overflow-y-auto">
+            {(project.receipts || []).length === 0 ? (
+              <div className="text-[11px] text-slate-500 text-center py-2">Nenhum recebimento lançado.</div>
+            ) : (
+              (project.receipts || []).map((r) => (
+                <div key={r.id} className="py-1 flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-bold text-slate-500 mr-1.5">{formatDateBR(r.date)}</span>
+                    <span className="font-semibold text-slate-900">{r.description}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="font-black text-emerald-800">{formatBRL(r.amount)}</span>
+                    <button
+                      type="button"
+                      onClick={() => updateProject({ receipts: (project.receipts || []).filter((x) => x.id !== r.id) })}
+                      className="text-slate-400 hover:text-rose-700"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-black text-emerald-700">{formatBRL(r.amount)}</span>
-                  <button
-                    type="button"
-                    onClick={() => updateProject({ receipts: (project.receipts || []).filter((x) => x.id !== r.id) })}
-                    className="text-slate-400 hover:text-rose-600"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>
 
       {/* Bloco Final: Anexos Acordados (Contrato, Orçamento e Projetos) */}
-      <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
-        <h3 className="text-xs font-black text-slate-900 border-b border-slate-100 pb-1.5 mb-2 flex items-center gap-1.5">
-          <Paperclip className="w-3.5 h-3.5 text-[#00A2C9]" />
+      <div className="bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs">
+        <h3 className="text-xs font-black text-slate-950 border-b border-slate-200 pb-1 mb-2 flex items-center gap-1.5">
+          <Paperclip className="w-3.5 h-3.5 text-[#007B9E]" />
           Anexos Acordados (Contrato, Orçamento e Projetos)
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
@@ -2930,29 +2912,64 @@ function TabVenda({ project, updateProject }) {
             { key: 'contract', label: 'Contrato Assinado' },
             { key: 'budget', label: 'Orçamento Aprovado' },
             { key: 'projects', label: 'Projetos (Estrutural / Hidráulico)' }
-          ].map((doc) => (
-            <div key={doc.key} className="border border-slate-200 rounded-lg p-2 bg-slate-50/70 space-y-1.5">
-              <div className="text-[10px] font-black text-slate-700">{doc.label}</div>
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[11px] font-semibold text-[#0050A5] truncate">
-                  {project.attachments?.[doc.key] || 'Nenhum arquivo anexado'}
-                </span>
-                {project.attachments?.[doc.key] && (
-                  <button
-                    type="button"
-                    onClick={() => updateProject({ attachments: { ...(project.attachments || {}), [doc.key]: '' } })}
-                    className="text-slate-400 hover:text-rose-600"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
+          ].map((doc) => {
+            const fileName = project.attachments?.[doc.key] || '';
+            const fileData = project.attachmentFiles?.[doc.key] || null;
+            return (
+              <div key={doc.key} className="border border-slate-300 rounded-lg p-2 bg-slate-50 space-y-1.5">
+                <div className="text-[10.5px] font-black text-slate-800 leading-tight">{doc.label}</div>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-bold text-[#0050A5] truncate">
+                    {fileName || 'Nenhum arquivo anexado'}
+                  </span>
+                  {fileName && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextFiles = { ...(project.attachmentFiles || {}) };
+                        delete nextFiles[doc.key];
+                        updateProject({
+                          attachments: { ...(project.attachments || {}), [doc.key]: '' },
+                          attachmentFiles: nextFiles
+                        });
+                      }}
+                      className="text-slate-500 hover:text-rose-700 shrink-0"
+                      title="Remover anexo"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {fileName && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPreviewAttachment({
+                          label: doc.label,
+                          field: doc.key,
+                          name: fileName,
+                          fileData
+                        })
+                      }
+                      className="inline-flex items-center gap-1 text-[10.5px] font-black text-white bg-[#0050A5] hover:bg-[#003f82] rounded px-2 py-1"
+                    >
+                      <Eye className="w-3 h-3" /> Visualizar
+                    </button>
+                  )}
+                  <label className="inline-flex items-center gap-1 text-[10.5px] font-bold text-slate-700 bg-white border border-slate-300 rounded px-2 py-1 cursor-pointer hover:border-[#0050A5]">
+                    <Paperclip className="w-3 h-3" /> {fileName ? 'Trocar' : 'Anexar'}
+                    <input
+                      type="file"
+                      accept="image/*,.pdf,.dwg,.dxf,.doc,.docx,.xls,.xlsx"
+                      className="hidden"
+                      onChange={(e) => onAttachFile(doc.key, e)}
+                    />
+                  </label>
+                </div>
               </div>
-              <label className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 bg-white border border-slate-200 rounded px-2 py-1 cursor-pointer hover:border-[#00A2C9]">
-                <Paperclip className="w-3 h-3" /> Anexar arquivo
-                <input type="file" className="hidden" onChange={(e) => handleFileAttach(doc.key, e)} />
-              </label>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
@@ -2960,310 +2977,270 @@ function TabVenda({ project, updateProject }) {
 }
 
 // ============================================================================
-// ABA 4: MÃO DE OBRA (GRUPOS CONFIGURÁVEIS + EMPREITEIRO + DATA INÍCIO E FIM)
+// ABA 4: MÃO DE OBRA (GRUPOS CONFIGURÁVEIS, EMPREITEIRO, DATAS E ADITIVOS)
 // ============================================================================
-function TabMaoDeObra({ project, updateProject, allContractorNames = [], onOpenGestaoMdo }) {
-  const laborGroups = getProjectLaborGroups(project);
+function TabMaoDeObra({ project, updateProject, allContractorNames, onOpenGestaoMdo }) {
+  const groups = getProjectLaborGroups(project);
   const [newGroupName, setNewGroupName] = useState('');
-  const [newContractorName, setNewContractorName] = useState('');
-  const [newStartDate, setNewStartDate] = useState('');
-  const [newEndDate, setNewEndDate] = useState('');
-  const [groupError, setGroupError] = useState('');
+  const [newGroupContractor, setNewGroupContractor] = useState('');
+  const [newGroupStart, setNewGroupStart] = useState('');
+  const [newGroupEnd, setNewGroupEnd] = useState('');
   const [confirmDeleteGroup, setConfirmDeleteGroup] = useState(null);
 
   const handleAddGroup = (e) => {
     e.preventDefault();
     const clean = newGroupName.trim();
-    if (!clean) return;
-    const exists = laborGroups.some((g) => g.toLowerCase() === clean.toLowerCase());
-    if (exists) {
-      setGroupError('Já existe um grupo com esse nome.');
-      return;
-    }
-    setGroupError('');
-    const nextGroups = [...laborGroups, clean];
+    if (!clean || groups.includes(clean)) return;
     updateProject({
-      laborGroups: nextGroups,
+      laborGroups: [...groups, clean],
       laborBudgets: { ...(project.laborBudgets || {}), [clean]: 0 },
-      laborContractors: { ...(project.laborContractors || {}), [clean]: newContractorName.trim() },
+      laborContractors: {
+        ...(project.laborContractors || {}),
+        ...(newGroupContractor.trim() ? { [clean]: newGroupContractor.trim() } : {})
+      },
       laborDates: {
         ...(project.laborDates || {}),
-        [clean]: { start: newStartDate, end: newEndDate }
+        ...(newGroupStart || newGroupEnd ? { [clean]: { start: newGroupStart, end: newGroupEnd } } : {})
       }
     });
     setNewGroupName('');
-    setNewContractorName('');
-    setNewStartDate('');
-    setNewEndDate('');
+    setNewGroupContractor('');
+    setNewGroupStart('');
+    setNewGroupEnd('');
   };
 
-  const executeDeleteGroup = (groupName) => {
-    const nextGroups = laborGroups.filter((g) => g !== groupName);
+  const handleDeleteGroup = (group) => {
+    const nextGroups = groups.filter((g) => g !== group);
     const nextBudgets = { ...(project.laborBudgets || {}) };
-    delete nextBudgets[groupName];
-    const nextContractors = { ...(project.laborContractors || {}) };
-    delete nextContractors[groupName];
-    const nextDates = { ...(project.laborDates || {}) };
-    delete nextDates[groupName];
-    const nextPayments = (project.laborPayments || []).filter((p) => p.contractor !== groupName);
-    const nextAdditives = (project.laborAdditives || []).filter((a) => a.contractor !== groupName);
-
+    delete nextBudgets[group];
     updateProject({
       laborGroups: nextGroups,
-      laborBudgets: nextBudgets,
-      laborContractors: nextContractors,
-      laborDates: nextDates,
-      laborPayments: nextPayments,
-      laborAdditives: nextAdditives
+      laborBudgets: nextBudgets
     });
     setConfirmDeleteGroup(null);
   };
 
-  const updateGroupDate = (groupName, field, value) => {
-    const current = project.laborDates?.[groupName] || { start: '', end: '' };
+  const updateGroupDate = (group, field, val) => {
     updateProject({
       laborDates: {
         ...(project.laborDates || {}),
-        [groupName]: { ...current, [field]: value }
+        [group]: {
+          ...(project.laborDates?.[group] || {}),
+          [field]: val
+        }
       }
     });
   };
 
   return (
-    <div className="space-y-3">
-      <datalist id="lazertec-empreiteiros-list">
-        {allContractorNames.map((n) => (
-          <option key={n} value={n} />
-        ))}
-      </datalist>
-
-      {/* Cabeçalho e Form para Adicionar Grupo Configurável */}
-      <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-black text-slate-900">
-            Grupos de Mão de Obra ({laborGroups.length})
-          </h3>
-          <button
-            type="button"
-            onClick={onOpenGestaoMdo}
-            className="text-[11px] font-black px-2.5 py-1 rounded-lg bg-[#0050A5] hover:bg-[#003f82] text-white flex items-center gap-1"
-          >
-            <Wallet className="w-3.5 h-3.5" /> Lançar Pagamento (Conta-Corrente)
-          </button>
+    <div className="space-y-2.5">
+      {/* Cabeçalho e Atalho para Gestão de Mão de Obra */}
+      <div className="bg-white border border-slate-300 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+        <div>
+          <h3 className="text-xs font-black text-slate-950">Grupos de Mão de Obra ({groups.length})</h3>
+          <div className="text-[10.5px] text-slate-600">
+            Configure os grupos, empreiteiros, datas de início/fim e orçamentos desta obra.
+          </div>
         </div>
-
-        <form onSubmit={handleAddGroup} className="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
-          <input
-            type="text"
-            placeholder="Novo grupo (ex: Escavação, Impermeabilização...)"
-            value={newGroupName}
-            onChange={(e) => {
-              setNewGroupName(e.target.value);
-              if (groupError) setGroupError('');
-            }}
-            className="sm:col-span-3 text-xs border border-slate-200 rounded px-2.5 py-1.5"
-          />
-          <input
-            type="text"
-            list="lazertec-empreiteiros-list"
-            placeholder="Nome do Empreiteiro"
-            value={newContractorName}
-            onChange={(e) => setNewContractorName(e.target.value)}
-            className="sm:col-span-3 text-xs border border-slate-200 rounded px-2.5 py-1.5"
-          />
-          <div className="sm:col-span-2 flex items-center gap-1 border border-slate-200 rounded px-1.5 py-1 bg-slate-50">
-            <span className="text-[9px] font-bold text-slate-500 shrink-0">Início</span>
-            <input
-              type="date"
-              value={newStartDate}
-              onChange={(e) => setNewStartDate(e.target.value)}
-              className="w-full text-[11px] bg-transparent focus:outline-none"
-              title="Data de início do grupo"
-            />
-          </div>
-          <div className="sm:col-span-2 flex items-center gap-1 border border-slate-200 rounded px-1.5 py-1 bg-slate-50">
-            <span className="text-[9px] font-bold text-slate-500 shrink-0">Fim</span>
-            <input
-              type="date"
-              value={newEndDate}
-              onChange={(e) => setNewEndDate(e.target.value)}
-              className="w-full text-[11px] bg-transparent focus:outline-none"
-              title="Data de fim do grupo"
-            />
-          </div>
-          <button
-            type="submit"
-            className="sm:col-span-2 bg-[#00A2C9] hover:bg-[#0089ab] text-white rounded px-3 py-1.5 text-xs font-black flex items-center justify-center gap-1"
-          >
-            <Plus className="w-3.5 h-3.5" /> Adicionar
-          </button>
-        </form>
-        {groupError && <p className="text-[10px] font-bold text-rose-600">{groupError}</p>}
+        <button
+          type="button"
+          onClick={onOpenGestaoMdo}
+          className="text-[11px] font-black bg-[#0050A5] hover:bg-[#003f82] text-white px-2.5 py-1.5 rounded-lg flex items-center gap-1"
+        >
+          <Wallet className="w-3.5 h-3.5" /> Lançar Pagamento (Conta-Corrente)
+        </button>
       </div>
 
-      {/* Grupos Divididos Individualmente */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
-        {laborGroups.map((group) => {
+      {/* Formulário Adicionar Novo Grupo */}
+      <form onSubmit={handleAddGroup} className="bg-white border border-slate-300 rounded-lg p-2 grid grid-cols-1 sm:grid-cols-12 gap-1.5 shadow-xs">
+        <input
+          type="text"
+          placeholder="Novo grupo (ex: Escavação, Automação)"
+          value={newGroupName}
+          onChange={(e) => setNewGroupName(e.target.value)}
+          className="sm:col-span-3 text-xs border border-slate-300 rounded px-2 py-1 font-bold"
+          required
+        />
+        <input
+          type="text"
+          list="lazertec-empreiteiros-list"
+          placeholder="Nome do empreiteiro"
+          value={newGroupContractor}
+          onChange={(e) => setNewGroupContractor(e.target.value)}
+          className="sm:col-span-3 text-xs border border-slate-300 rounded px-2 py-1"
+        />
+        <input
+          type="date"
+          title="Data Início"
+          value={newGroupStart}
+          onChange={(e) => setNewGroupStart(e.target.value)}
+          className="sm:col-span-2 text-xs border border-slate-300 rounded px-1.5 py-1"
+        />
+        <input
+          type="date"
+          title="Data Fim"
+          value={newGroupEnd}
+          onChange={(e) => setNewGroupEnd(e.target.value)}
+          className="sm:col-span-2 text-xs border border-slate-300 rounded px-1.5 py-1"
+        />
+        <button type="submit" className="sm:col-span-2 bg-[#007B9E] hover:bg-[#006482] text-white text-xs font-black rounded py-1">
+          + Novo Grupo
+        </button>
+      </form>
+
+      {/* Cards dos Grupos */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        {groups.map((group) => {
           const b = calcContractorBudget(project, group);
-          const groupPayments = (project.laborPayments || []).filter((p) => p.contractor === group);
           const contractorName = project.laborContractors?.[group] || '';
           const groupStart = project.laborDates?.[group]?.start || '';
           const groupEnd = project.laborDates?.[group]?.end || '';
-          const durationDays =
-            groupStart && groupEnd
-              ? Math.max(
-                  0,
-                  Math.round(
-                    (new Date(`${groupEnd}T00:00:00`) - new Date(`${groupStart}T00:00:00`)) / 86400000
-                  )
-                )
-              : null;
+          const durationDays = groupStart && groupEnd ? countCalendarDaysBetween(groupStart, groupEnd) : null;
           const isConfirming = confirmDeleteGroup === group;
+          const groupPayments = (project.laborPayments || []).filter((lp) => lp.group === group);
 
           return (
-            <div key={group} className="bg-white border border-slate-200 rounded-lg p-3 space-y-2 shadow-sm flex flex-col justify-between">
-              <div className="space-y-2">
-                {/* Cabeçalho do Grupo */}
-                <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <h4 className="text-xs font-black text-slate-900 truncate">{group}</h4>
-                    <div className="flex items-center gap-1.5">
-                      <User className="w-3 h-3 text-[#00A2C9] shrink-0" />
-                      <input
-                        type="text"
-                        list="lazertec-empreiteiros-list"
-                        placeholder="Cadastrar nome do empreiteiro..."
-                        value={contractorName}
-                        onChange={(e) =>
-                          updateProject({
-                            laborContractors: {
-                              ...(project.laborContractors || {}),
-                              [group]: e.target.value
-                            }
-                          })
-                        }
-                        className="w-full max-w-[220px] text-[11px] font-bold text-[#0050A5] bg-sky-50/70 border border-sky-200 rounded px-1.5 py-0.5 focus:outline-none focus:border-[#00A2C9]"
-                      />
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5">
-                        <Calendar className="w-3 h-3 text-slate-400 shrink-0" />
-                        <span className="text-[9px] font-bold text-slate-500">Início:</span>
-                        <input
-                          type="date"
-                          value={groupStart}
-                          onChange={(e) => updateGroupDate(group, 'start', e.target.value)}
-                          className="text-[10px] font-semibold text-slate-700 bg-transparent focus:outline-none"
-                        />
-                      </div>
-                      <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5">
-                        <span className="text-[9px] font-bold text-slate-500">Fim:</span>
-                        <input
-                          type="date"
-                          value={groupEnd}
-                          onChange={(e) => updateGroupDate(group, 'end', e.target.value)}
-                          className="text-[10px] font-semibold text-slate-700 bg-transparent focus:outline-none"
-                        />
-                      </div>
-                      {durationDays !== null && (
-                        <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-sky-50 text-[#0050A5] border border-sky-200">
-                          {durationDays}d
-                        </span>
-                      )}
-                    </div>
+            <div key={group} className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
+              <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-1.5">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <h4 className="text-xs font-black text-slate-950 truncate">{group}</h4>
+                  <div className="flex items-center gap-1">
+                    <User className="w-3 h-3 text-[#007B9E] shrink-0" />
+                    <input
+                      type="text"
+                      list="lazertec-empreiteiros-list"
+                      placeholder="Cadastrar nome do empreiteiro..."
+                      value={contractorName}
+                      onChange={(e) =>
+                        updateProject({
+                          laborContractors: {
+                            ...(project.laborContractors || {}),
+                            [group]: e.target.value
+                          }
+                        })
+                      }
+                      className="w-full max-w-[220px] text-[11px] font-bold text-[#0050A5] bg-blue-50/70 border border-blue-200 rounded px-1.5 py-0.5"
+                    />
                   </div>
-
-                  {/* Orçamento Base + Excluir Grupo */}
-                  <div className="text-right shrink-0 space-y-1">
-                    <div className="flex items-center justify-end gap-1">
-                      <span className="text-[9px] font-bold text-slate-400">Orç. R$</span>
+                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                    <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5">
+                      <Calendar className="w-3 h-3 text-slate-500 shrink-0" />
+                      <span className="text-[9px] font-bold text-slate-600">Início:</span>
                       <input
-                        type="number"
-                        step="0.01"
-                        value={project.laborBudgets?.[group] || 0}
-                        onChange={(e) =>
-                          updateProject({
-                            laborBudgets: {
-                              ...(project.laborBudgets || {}),
-                              [group]: parseFloat(e.target.value) || 0
-                            }
-                          })
-                        }
-                        className="w-24 text-right text-xs font-black border border-slate-200 rounded px-1.5 py-0.5"
+                        type="date"
+                        value={groupStart}
+                        onChange={(e) => updateGroupDate(group, 'start', e.target.value)}
+                        className="text-[10px] font-semibold text-slate-800 bg-transparent focus:outline-none"
                       />
                     </div>
-                    {!isConfirming ? (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteGroup(group)}
-                        className="text-[10px] font-bold text-slate-400 hover:text-rose-600 inline-flex items-center gap-0.5"
-                      >
-                        <Trash2 className="w-3 h-3" /> Excluir grupo
-                      </button>
-                    ) : (
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => executeDeleteGroup(group)}
-                          className="text-[10px] font-black px-1.5 py-0.5 rounded bg-rose-600 text-white"
-                        >
-                          Confirmar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteGroup(null)}
-                          className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 text-slate-700"
-                        >
-                          Cancelar
-                        </button>
-                      </div>
+                    <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded px-1.5 py-0.5">
+                      <span className="text-[9px] font-bold text-slate-600">Fim:</span>
+                      <input
+                        type="date"
+                        value={groupEnd}
+                        onChange={(e) => updateGroupDate(group, 'end', e.target.value)}
+                        className="text-[10px] font-semibold text-slate-800 bg-transparent focus:outline-none"
+                      />
+                    </div>
+                    {durationDays !== null && (
+                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-blue-50 text-[#0050A5] border border-blue-200">
+                        {durationDays}d
+                      </span>
                     )}
                   </div>
                 </div>
 
-                {/* Resumo Financeiro do Grupo */}
-                <div className="grid grid-cols-4 gap-1 text-center bg-slate-50 rounded p-1.5 border border-slate-100 text-[10px]">
-                  <div>
-                    <div className="text-slate-400 font-bold">Aditivos</div>
-                    <div className="font-black text-[#0050A5]">{formatCompactBRL(b.additives)}</div>
+                <div className="text-right shrink-0 space-y-1">
+                  <div className="flex items-center justify-end gap-1">
+                    <span className="text-[9px] font-bold text-slate-500">Orç. R$</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={project.laborBudgets?.[group] || 0}
+                      onChange={(e) =>
+                        updateProject({
+                          laborBudgets: {
+                            ...(project.laborBudgets || {}),
+                            [group]: parseFloat(e.target.value) || 0
+                          }
+                        })
+                      }
+                      className="w-24 text-right text-xs font-black border border-slate-300 rounded px-1.5 py-0.5"
+                    />
                   </div>
-                  <div>
-                    <div className="text-slate-400 font-bold">Total</div>
-                    <div className="font-black text-slate-900">{formatCompactBRL(b.totalBudget)}</div>
-                  </div>
-                  <div>
-                    <div className="text-slate-400 font-bold">Pago</div>
-                    <div className="font-black text-emerald-700">{formatCompactBRL(b.paid)}</div>
-                  </div>
-                  <div>
-                    <div className="text-slate-400 font-bold">Saldo</div>
-                    <div className="font-black text-amber-700">{formatCompactBRL(b.balance)}</div>
-                  </div>
+                  {!isConfirming ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteGroup(group)}
+                      className="text-[10px] font-bold text-rose-700 hover:underline inline-flex items-center gap-0.5"
+                    >
+                      <Trash2 className="w-3 h-3" /> Excluir grupo
+                    </button>
+                  ) : (
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteGroup(group)}
+                        className="text-[10px] font-black bg-rose-600 text-white px-1.5 py-0.5 rounded"
+                      >
+                        Confirmar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteGroup(null)}
+                        className="text-[10px] font-bold bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded"
+                      >
+                        Não
+                      </button>
+                    </div>
+                  )}
                 </div>
-
-                <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div className="h-full bg-emerald-500" style={{ width: `${b.pct}%` }} />
-                </div>
-
-                {/* Lista de Pagamentos vinculados */}
-                {groupPayments.length > 0 && (
-                  <div className="divide-y divide-slate-100 max-h-28 overflow-y-auto text-[11px]">
-                    {groupPayments.map((lp) => (
-                      <div key={lp.id} className="py-1 flex justify-between items-center gap-2">
-                        <span className="truncate text-slate-600">
-                          <span className="text-slate-400 mr-1">{formatDateBR(lp.date)}</span>
-                          {lp.description}
-                        </span>
-                        <span className="font-black text-emerald-700 shrink-0">{formatBRL(lp.amount)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
+
+              <div className="grid grid-cols-4 gap-1 text-center text-[10px] bg-slate-50 border border-slate-200 rounded p-1.5 leading-tight">
+                <div>
+                  <div className="text-slate-500 font-bold">Aditivos</div>
+                  <div className="font-black text-[#0050A5]">{formatCompactBRL(b.additives)}</div>
+                </div>
+                <div>
+                  <div className="text-slate-500 font-bold">Total Orç.</div>
+                  <div className="font-black text-slate-900">{formatCompactBRL(b.totalBudget)}</div>
+                </div>
+                <div>
+                  <div className="text-slate-500 font-bold">Pago</div>
+                  <div className="font-black text-emerald-800">{formatCompactBRL(b.paid)}</div>
+                </div>
+                <div>
+                  <div className="text-slate-500 font-bold">Saldo</div>
+                  <div className="font-black text-amber-800">{formatCompactBRL(b.balance)}</div>
+                </div>
+              </div>
+
+              <div className="h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                <div className="h-full bg-emerald-600" style={{ width: `${b.pct}%` }} />
+              </div>
+
+              {groupPayments.length > 0 && (
+                <div className="space-y-0.5 pt-1 border-t border-slate-100">
+                  <div className="text-[9.5px] font-bold text-slate-500 uppercase">Pagamentos registrados</div>
+                  {groupPayments.map((lp) => (
+                    <div key={lp.id} className="flex justify-between text-[10.5px]">
+                      <span className="text-slate-700 truncate">
+                        {formatDateBR(lp.date)} • {lp.description}
+                      </span>
+                      <span className="font-black text-slate-900 shrink-0">{formatBRL(lp.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}
       </div>
+
+      <datalist id="lazertec-empreiteiros-list">
+        {allContractorNames.map((n) => <option key={n} value={n} />)}
+      </datalist>
     </div>
   );
 }
@@ -3306,71 +3283,71 @@ function TabSupplyItems({ project, updateProject, field, title }) {
   const totalForecast = items.filter((i) => i.status === 'A Comprar').reduce((s, i) => s + (Number(i.total) || 0), 0);
 
   return (
-    <div className="space-y-2.5">
-      <div className="grid grid-cols-3 gap-2">
-        <div className="bg-white border border-slate-200 rounded-lg p-2">
-          <div className="text-[10px] font-bold text-slate-500">Comprado / Entregue</div>
+    <div className="space-y-2">
+      <div className="grid grid-cols-3 gap-1.5">
+        <div className="bg-white border border-slate-300 rounded-lg p-2">
+          <div className="text-[10px] font-bold text-slate-600">Comprado / Entregue</div>
           <div className="text-sm font-black text-[#0050A5]">{formatBRL(totalActual)}</div>
         </div>
-        <div className="bg-amber-50 border border-amber-200 rounded-lg p-2">
-          <div className="text-[10px] font-bold text-amber-800">Previsão (A Comprar)</div>
-          <div className="text-sm font-black text-amber-900">{formatBRL(totalForecast)}</div>
+        <div className="bg-amber-50 border border-amber-300 rounded-lg p-2">
+          <div className="text-[10px] font-bold text-amber-900">Previsão (A Comprar)</div>
+          <div className="text-sm font-black text-amber-950">{formatBRL(totalForecast)}</div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-2">
-          <div className="text-[10px] font-bold text-slate-500">Total {title}</div>
-          <div className="text-sm font-black text-slate-900">{formatBRL(totalActual + totalForecast)}</div>
+        <div className="bg-white border border-slate-300 rounded-lg p-2">
+          <div className="text-[10px] font-bold text-slate-600">Total {title}</div>
+          <div className="text-sm font-black text-slate-950">{formatBRL(totalActual + totalForecast)}</div>
         </div>
       </div>
 
-      <form onSubmit={handleAdd} className="bg-white border border-slate-200 rounded-lg p-2.5 grid grid-cols-1 sm:grid-cols-12 gap-1.5 shadow-sm">
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5" />
-        <input type="text" placeholder={`Descrição do ${title.toLowerCase()}...`} value={itemName} onChange={(e) => setItemName(e.target.value)} className="sm:col-span-3 text-xs border border-slate-200 rounded px-2 py-1.5" required />
-        <input type="text" placeholder="Fornecedor" value={supplier} onChange={(e) => setSupplier(e.target.value)} className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5" />
-        <select value={status} onChange={(e) => setStatus(e.target.value)} className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5 bg-white font-bold">
+      <form onSubmit={handleAdd} className="bg-white border border-slate-300 rounded-lg p-2 grid grid-cols-1 sm:grid-cols-12 gap-1.5 shadow-xs">
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="sm:col-span-2 text-xs border border-slate-300 rounded px-2 py-1" />
+        <input type="text" placeholder={`Descrição do ${title.toLowerCase()}...`} value={itemName} onChange={(e) => setItemName(e.target.value)} className="sm:col-span-3 text-xs border border-slate-300 rounded px-2 py-1" required />
+        <input type="text" placeholder="Fornecedor" value={supplier} onChange={(e) => setSupplier(e.target.value)} className="sm:col-span-2 text-xs border border-slate-300 rounded px-2 py-1" />
+        <select value={status} onChange={(e) => setStatus(e.target.value)} className="sm:col-span-2 text-xs border border-slate-300 rounded px-2 py-1 bg-white font-bold">
           {ITEM_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
-        <input type="number" step="0.01" placeholder="Total R$" value={total} onChange={(e) => setTotal(e.target.value)} className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5 font-bold" />
-        <button type="submit" className="sm:col-span-1 bg-[#0050A5] hover:bg-[#003f82] text-white rounded text-xs font-black py-1.5">
+        <input type="number" step="0.01" placeholder="Total R$" value={total} onChange={(e) => setTotal(e.target.value)} className="sm:col-span-2 text-xs border border-slate-300 rounded px-2 py-1 font-bold" />
+        <button type="submit" className="sm:col-span-1 bg-[#0050A5] hover:bg-[#003f82] text-white rounded text-xs font-black py-1">
           + Add
         </button>
       </form>
 
-      <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto shadow-sm">
-        <table className="w-full text-xs">
-          <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 border-b border-slate-200">
+      <div className="bg-white border border-slate-300 rounded-lg overflow-x-auto shadow-xs">
+        <table className="w-full text-xs leading-tight">
+          <thead className="bg-slate-100 text-[10px] uppercase text-slate-700 border-b border-slate-300">
             <tr>
-              <th className="text-left px-2.5 py-2">Data</th>
-              <th className="text-left px-2.5 py-2">Item</th>
-              <th className="text-left px-2.5 py-2">Fornecedor</th>
-              <th className="text-left px-2.5 py-2">Status</th>
-              <th className="text-right px-2.5 py-2">Valor</th>
-              <th className="w-8"></th>
+              <th className="text-left px-2 py-1.5">Data</th>
+              <th className="text-left px-2 py-1.5">Item</th>
+              <th className="text-left px-2 py-1.5">Fornecedor</th>
+              <th className="text-left px-2 py-1.5">Status</th>
+              <th className="text-right px-2 py-1.5">Valor</th>
+              <th className="w-7"></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-200">
             {items.length === 0 ? (
-              <tr><td colSpan={6} className="text-center py-6 text-slate-400">Nenhum registro lançado.</td></tr>
+              <tr><td colSpan={6} className="text-center py-4 text-slate-500">Nenhum registro lançado.</td></tr>
             ) : (
               items.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-50">
-                  <td className="px-2.5 py-1.5 whitespace-nowrap text-slate-500">{formatDateBR(item.date)}</td>
-                  <td className="px-2.5 py-1.5 font-bold text-slate-800">{item.item}</td>
-                  <td className="px-2.5 py-1.5 text-slate-600">{item.supplier || '—'}</td>
-                  <td className="px-2.5 py-1.5">
+                <tr key={item.id} className="hover:bg-blue-50/40">
+                  <td className="px-2 py-1 whitespace-nowrap text-slate-600">{formatDateBR(item.date)}</td>
+                  <td className="px-2 py-1 font-bold text-slate-900">{item.item}</td>
+                  <td className="px-2 py-1 text-slate-700">{item.supplier || '—'}</td>
+                  <td className="px-2 py-1">
                     <select
                       value={item.status}
                       onChange={(e) => updateItemStatus(item.id, e.target.value)}
-                      className="text-[11px] font-bold border border-slate-200 rounded px-1.5 py-0.5 bg-white"
+                      className="text-[11px] font-bold border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-900"
                     >
                       {ITEM_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </td>
-                  <td className="px-2.5 py-1.5 text-right font-black text-slate-900 whitespace-nowrap">{formatBRL(item.total)}</td>
-                  <td className="px-2 py-1.5 text-center">
+                  <td className="px-2 py-1 text-right font-black text-slate-950 whitespace-nowrap">{formatBRL(item.total)}</td>
+                  <td className="px-1.5 py-1 text-center">
                     <button
                       type="button"
                       onClick={() => updateProject({ [field]: items.filter((x) => x.id !== item.id) })}
-                      className="text-slate-400 hover:text-rose-600"
+                      className="text-slate-500 hover:text-rose-700"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -3434,12 +3411,12 @@ function TabChecklist({ project, updateProject, activeUser }) {
   };
 
   return (
-    <div className="space-y-2.5">
-      <form onSubmit={handleAdd} className="bg-white border border-slate-200 rounded-lg p-2.5 flex flex-wrap gap-1.5 shadow-sm">
+    <div className="space-y-2">
+      <form onSubmit={handleAdd} className="bg-white border border-slate-300 rounded-lg p-2 flex flex-wrap gap-1.5 shadow-xs">
         <select
           value={newStage}
           onChange={(e) => setNewStage(e.target.value)}
-          className="text-xs font-bold border border-slate-200 rounded px-2 py-1.5 bg-white"
+          className="text-xs font-bold border border-slate-300 rounded px-2 py-1 bg-white"
         >
           {['Pré-Obra', 'Estrutura', 'Instalações', 'Acabamento', 'Entrega'].map((s) => (
             <option key={s} value={s}>{s}</option>
@@ -3450,57 +3427,57 @@ function TabChecklist({ project, updateProject, activeUser }) {
           placeholder="Nova atividade de conferência..."
           value={newText}
           onChange={(e) => setNewText(e.target.value)}
-          className="flex-1 min-w-[200px] text-xs border border-slate-200 rounded px-2.5 py-1.5"
+          className="flex-1 min-w-[200px] text-xs border border-slate-300 rounded px-2 py-1"
           required
         />
-        <button type="submit" className="bg-[#0050A5] hover:bg-[#003f82] text-white rounded px-3 py-1.5 text-xs font-black">
+        <button type="submit" className="bg-[#0050A5] hover:bg-[#003f82] text-white rounded px-3 py-1 text-xs font-black">
           + Adicionar Atividade
         </button>
       </form>
 
-      <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100 shadow-sm">
+      <div className="bg-white border border-slate-300 rounded-lg divide-y divide-slate-200 shadow-xs">
         {list.map((item) => (
-          <div key={item.id} className="p-2.5 flex flex-wrap items-center justify-between gap-2 hover:bg-slate-50/70">
-            <div className="flex items-center gap-2 min-w-[220px] flex-1">
+          <div key={item.id} className="px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 hover:bg-blue-50/40 leading-tight">
+            <div className="flex items-center gap-2 min-w-[200px] flex-1">
               <button
                 type="button"
                 onClick={() => toggleItem(item.id)}
-                className={`w-5 h-5 rounded border flex items-center justify-center shrink-0 transition ${
+                className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition ${
                   item.done
                     ? 'bg-emerald-600 border-emerald-600 text-white'
-                    : 'bg-white border-slate-300 hover:border-[#00A2C9]'
+                    : 'bg-white border-slate-400 hover:border-[#0050A5]'
                 }`}
               >
-                {item.done && <Check className="w-3.5 h-3.5" />}
+                {item.done && <Check className="w-3 h-3" />}
               </button>
               <div className="min-w-0">
-                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 mr-1.5">
+                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 mr-1.5">
                   {item.stage}
                 </span>
-                <span className={`text-xs font-bold ${item.done ? 'line-through text-slate-400' : 'text-slate-800'}`}>
+                <span className={`text-xs font-bold ${item.done ? 'line-through text-slate-500' : 'text-slate-950'}`}>
                   {item.text}
                 </span>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1 shrink-0">
               <input
                 type="text"
                 placeholder="Checador"
                 value={item.checker || ''}
                 onChange={(e) => updateField(item.id, 'checker', e.target.value)}
-                className="w-28 text-[11px] border border-slate-200 rounded px-1.5 py-1"
+                className="w-24 text-[11px] border border-slate-300 rounded px-1.5 py-0.5 text-slate-900"
               />
               <input
                 type="date"
                 value={item.date || ''}
                 onChange={(e) => updateField(item.id, 'date', e.target.value)}
-                className="text-[11px] border border-slate-200 rounded px-1.5 py-1"
+                className="text-[11px] border border-slate-300 rounded px-1 py-0.5 text-slate-900"
               />
               <button
                 type="button"
                 onClick={() => deleteItem(item.id)}
-                className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50"
+                className="p-0.5 text-slate-500 hover:text-rose-700 rounded hover:bg-rose-50"
                 title="Apagar item do checklist"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -3553,90 +3530,87 @@ function TabContabilidade({ project, updateProject }) {
   const balanceToInvoice = Math.max(0, m.grossSale - m.totalInvoiced);
 
   return (
-    <div className="space-y-2.5">
-      {/* Resumo Contábil */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-        <div className="bg-white border border-slate-200 rounded-lg p-2">
-          <div className="text-[10px] font-bold text-slate-500">Total Serviço (NFS-e)</div>
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+        <div className="bg-white border border-slate-300 rounded-lg p-2">
+          <div className="text-[10px] font-bold text-slate-600">Total Serviço (NFS-e)</div>
           <div className="text-sm font-black text-[#0050A5]">{formatBRL(m.totalServiceNF)}</div>
         </div>
-        <div className="bg-white border border-slate-200 rounded-lg p-2">
-          <div className="text-[10px] font-bold text-slate-500">Total Produto (NF-e)</div>
-          <div className="text-sm font-black text-[#00A2C9]">{formatBRL(m.totalProductNF)}</div>
+        <div className="bg-white border border-slate-300 rounded-lg p-2">
+          <div className="text-[10px] font-bold text-slate-600">Total Produto (NF-e)</div>
+          <div className="text-sm font-black text-[#007B9E]">{formatBRL(m.totalProductNF)}</div>
         </div>
-        <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2">
-          <div className="text-[10px] font-bold text-emerald-700">Total Faturado ({pctInvoiced.toFixed(0)}%)</div>
-          <div className="text-sm font-black text-emerald-800">{formatBRL(m.totalInvoiced)}</div>
+        <div className="bg-emerald-50 border border-emerald-300 rounded-lg p-2">
+          <div className="text-[10px] font-bold text-emerald-800">Total Faturado ({pctInvoiced.toFixed(0)}%)</div>
+          <div className="text-sm font-black text-emerald-900">{formatBRL(m.totalInvoiced)}</div>
         </div>
-        <div className="bg-amber-50 border border-amber-200 rounded-lg p-2">
-          <div className="text-[10px] font-bold text-amber-800">Saldo a Faturar</div>
-          <div className="text-sm font-black text-amber-900">{formatBRL(balanceToInvoice)}</div>
+        <div className="bg-amber-50 border border-amber-300 rounded-lg p-2">
+          <div className="text-[10px] font-bold text-amber-900">Saldo a Faturar</div>
+          <div className="text-sm font-black text-amber-950">{formatBRL(balanceToInvoice)}</div>
         </div>
-        <div className="bg-rose-50 border border-rose-200 rounded-lg p-2">
-          <div className="text-[10px] font-bold text-rose-700">Impostos nas NFs</div>
-          <div className="text-sm font-black text-rose-800">{formatBRL(m.totalInvoiceTax)}</div>
+        <div className="bg-rose-50 border border-rose-300 rounded-lg p-2">
+          <div className="text-[10px] font-bold text-rose-800">Impostos nas NFs</div>
+          <div className="text-sm font-black text-rose-900">{formatBRL(m.totalInvoiceTax)}</div>
         </div>
       </div>
 
-      {/* Formulário Lançar Nota */}
-      <form onSubmit={handleAdd} className="bg-white border border-slate-200 rounded-lg p-2.5 grid grid-cols-1 sm:grid-cols-12 gap-1.5 shadow-sm">
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5" />
-        <select value={type} onChange={(e) => setType(e.target.value)} className="sm:col-span-2 text-xs font-bold border border-slate-200 rounded px-2 py-1.5 bg-white">
+      <form onSubmit={handleAdd} className="bg-white border border-slate-300 rounded-lg p-2 grid grid-cols-1 sm:grid-cols-12 gap-1.5 shadow-xs">
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="sm:col-span-2 text-xs border border-slate-300 rounded px-2 py-1" />
+        <select value={type} onChange={(e) => setType(e.target.value)} className="sm:col-span-2 text-xs font-bold border border-slate-300 rounded px-2 py-1 bg-white">
           <option value="servico">Nota de Serviço</option>
           <option value="produto">Nota de Produto</option>
         </select>
-        <input type="text" placeholder="Nº Nota" value={number} onChange={(e) => setNumber(e.target.value)} className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5" />
-        <input type="text" placeholder="Descrição" value={description} onChange={(e) => setDescription(e.target.value)} className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5" />
-        <input type="number" step="0.01" placeholder="Valor R$" value={amount} onChange={(e) => setAmount(e.target.value)} className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5 font-bold" required />
-        <input type="number" step="0.01" placeholder="Imposto R$" value={taxAmount} onChange={(e) => setTaxAmount(e.target.value)} className="sm:col-span-2 text-xs border border-slate-200 rounded px-2 py-1.5" />
+        <input type="text" placeholder="Nº Nota" value={number} onChange={(e) => setNumber(e.target.value)} className="sm:col-span-2 text-xs border border-slate-300 rounded px-2 py-1" />
+        <input type="text" placeholder="Descrição" value={description} onChange={(e) => setDescription(e.target.value)} className="sm:col-span-2 text-xs border border-slate-300 rounded px-2 py-1" />
+        <input type="number" step="0.01" placeholder="Valor R$" value={amount} onChange={(e) => setAmount(e.target.value)} className="sm:col-span-2 text-xs border border-slate-300 rounded px-2 py-1 font-bold" required />
+        <input type="number" step="0.01" placeholder="Imposto R$" value={taxAmount} onChange={(e) => setTaxAmount(e.target.value)} className="sm:col-span-2 text-xs border border-slate-300 rounded px-2 py-1" />
         <div className="sm:col-span-9 flex items-center gap-2">
-          <label className="text-[11px] font-bold text-slate-600 bg-slate-50 border border-slate-200 rounded px-2 py-1 cursor-pointer flex items-center gap-1">
+          <label className="text-[11px] font-bold text-slate-700 bg-slate-50 border border-slate-300 rounded px-2 py-1 cursor-pointer flex items-center gap-1">
             <Paperclip className="w-3 h-3" /> {attachment || 'Anexar PDF/XML'}
             <input type="file" className="hidden" onChange={(e) => setAttachment(e.target.files?.[0]?.name || '')} />
           </label>
         </div>
-        <button type="submit" className="sm:col-span-3 bg-[#0050A5] hover:bg-[#003f82] text-white rounded text-xs font-black py-1.5">
+        <button type="submit" className="sm:col-span-3 bg-[#0050A5] hover:bg-[#003f82] text-white rounded text-xs font-black py-1">
           + Lançar Nota Fiscal
         </button>
       </form>
 
-      {/* Tabela de Notas */}
-      <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto shadow-sm">
-        <table className="w-full text-xs">
-          <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 border-b border-slate-200">
+      <div className="bg-white border border-slate-300 rounded-lg overflow-x-auto shadow-xs">
+        <table className="w-full text-xs leading-tight">
+          <thead className="bg-slate-100 text-[10px] uppercase text-slate-700 border-b border-slate-300">
             <tr>
-              <th className="text-left px-2.5 py-2">Data</th>
-              <th className="text-left px-2.5 py-2">Tipo</th>
-              <th className="text-left px-2.5 py-2">Número</th>
-              <th className="text-left px-2.5 py-2">Descrição</th>
-              <th className="text-left px-2.5 py-2">Anexo</th>
-              <th className="text-right px-2.5 py-2">Valor</th>
-              <th className="text-right px-2.5 py-2">Imposto</th>
-              <th className="w-8"></th>
+              <th className="text-left px-2 py-1.5">Data</th>
+              <th className="text-left px-2 py-1.5">Tipo</th>
+              <th className="text-left px-2 py-1.5">Número</th>
+              <th className="text-left px-2 py-1.5">Descrição</th>
+              <th className="text-left px-2 py-1.5">Anexo</th>
+              <th className="text-right px-2 py-1.5">Valor</th>
+              <th className="text-right px-2 py-1.5">Imposto</th>
+              <th className="w-7"></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-200">
             {invoices.length === 0 ? (
-              <tr><td colSpan={8} className="text-center py-6 text-slate-400">Nenhuma nota lançada.</td></tr>
+              <tr><td colSpan={8} className="text-center py-4 text-slate-500">Nenhuma nota lançada.</td></tr>
             ) : (
               invoices.map((nf) => (
-                <tr key={nf.id} className="hover:bg-slate-50">
-                  <td className="px-2.5 py-1.5 whitespace-nowrap text-slate-500">{formatDateBR(nf.date)}</td>
-                  <td className="px-2.5 py-1.5">
-                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${nf.type === 'servico' ? 'bg-sky-50 text-[#0050A5]' : 'bg-cyan-50 text-cyan-800'}`}>
+                <tr key={nf.id} className="hover:bg-blue-50/40">
+                  <td className="px-2 py-1 whitespace-nowrap text-slate-600">{formatDateBR(nf.date)}</td>
+                  <td className="px-2 py-1">
+                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${nf.type === 'servico' ? 'bg-blue-50 text-[#0050A5]' : 'bg-cyan-50 text-cyan-900'}`}>
                       {nf.type === 'servico' ? 'Serviço' : 'Produto'}
                     </span>
                   </td>
-                  <td className="px-2.5 py-1.5 font-bold text-slate-800">{nf.number}</td>
-                  <td className="px-2.5 py-1.5 text-slate-600">{nf.description}</td>
-                  <td className="px-2.5 py-1.5 text-[11px] text-[#0050A5]">{nf.attachment || '—'}</td>
-                  <td className="px-2.5 py-1.5 text-right font-black text-slate-900">{formatBRL(nf.amount)}</td>
-                  <td className="px-2.5 py-1.5 text-right font-bold text-rose-700">{formatBRL(nf.taxAmount)}</td>
-                  <td className="px-2 py-1.5 text-center">
+                  <td className="px-2 py-1 font-bold text-slate-900">{nf.number}</td>
+                  <td className="px-2 py-1 text-slate-700">{nf.description}</td>
+                  <td className="px-2 py-1 text-[11px] text-[#0050A5]">{nf.attachment || '—'}</td>
+                  <td className="px-2 py-1 text-right font-black text-slate-950">{formatBRL(nf.amount)}</td>
+                  <td className="px-2 py-1 text-right font-bold text-rose-700">{formatBRL(nf.taxAmount)}</td>
+                  <td className="px-1.5 py-1 text-center">
                     <button
                       type="button"
                       onClick={() => updateProject({ invoices: invoices.filter((x) => x.id !== nf.id) })}
-                      className="text-slate-400 hover:text-rose-600"
+                      className="text-slate-500 hover:text-rose-700"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -3663,15 +3637,15 @@ function TabDRE({ project }) {
   const rows = [
     { label: '(+) Contrato Base', val: m.baseSale, bold: false },
     { label: '(+/-) Aditivos / Deduções da Venda', val: m.saleAdditives, bold: false },
-    { label: '(=) Venda Bruta Total', val: m.grossSale, bold: true, highlight: 'bg-sky-50 text-[#0050A5]' },
+    { label: '(=) Venda Bruta Total', val: m.grossSale, bold: true, highlight: 'bg-blue-50 text-[#0050A5]' },
     { label: `(-) Impostos Estimados (${project.taxRate || 0}%)`, val: -m.estimatedTax, bold: false, color: 'text-rose-700' },
     { label: '(=) Receita Líquida', val: m.netSale, bold: true, highlight: 'bg-slate-50' },
     { label: '(-) Materiais Realizados', val: -m.matActual, bold: false },
     { label: '(-) Equipamentos Realizados', val: -m.eqActual, bold: false },
     { label: '(-) Mão de Obra Paga', val: -m.laborPaid, bold: false },
     { label: '(=) Resultado Atual (Caixa Obra)', val: profitActual, bold: true, highlight: 'bg-slate-50' },
-    { label: '(-) Previsão Materiais + Equipamentos (A Comprar)', val: -m.materialEquipForecast, bold: false, color: 'text-amber-700' },
-    { label: '(-) Previsão Saldo Mão de Obra', val: -m.laborForecast, bold: false, color: 'text-amber-700' },
+    { label: '(-) Previsão Materiais + Equipamentos (A Comprar)', val: -m.materialEquipForecast, bold: false, color: 'text-amber-800' },
+    { label: '(-) Previsão Saldo Mão de Obra', val: -m.laborForecast, bold: false, color: 'text-amber-800' },
     {
       label: `(=) Lucro Líquido Projetado (Margem ${marginProjected.toFixed(1)}%)`,
       val: profitProjected,
@@ -3681,14 +3655,14 @@ function TabDRE({ project }) {
   ];
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm max-w-2xl">
-      <div className="px-3 py-2 bg-[#041028] text-white text-xs font-black">
+    <div className="bg-white border border-slate-300 rounded-lg overflow-hidden shadow-xs max-w-2xl">
+      <div className="px-3 py-1.5 bg-[#041028] text-white text-xs font-black">
         Demonstrativo de Resultado da Obra (DRE) — {project.nickname}
       </div>
-      <div className="divide-y divide-slate-100">
+      <div className="divide-y divide-slate-200">
         {rows.map((r, idx) => (
-          <div key={idx} className={`px-3 py-2 flex items-center justify-between text-xs ${r.highlight || ''}`}>
-            <span className={r.bold ? 'font-black' : 'font-medium text-slate-700'}>{r.label}</span>
+          <div key={idx} className={`px-3 py-1.5 flex items-center justify-between text-xs ${r.highlight || ''}`}>
+            <span className={r.bold ? 'font-black' : 'font-medium text-slate-800'}>{r.label}</span>
             <span className={`${r.bold ? 'font-black' : 'font-bold'} ${r.color || ''}`}>{formatBRL(r.val)}</span>
           </div>
         ))}
@@ -3741,8 +3715,8 @@ export default function App() {
   });
 
   const [activeUser, setActiveUser] = useState(() => localStorage.getItem(STORAGE_KEYS.ACTIVE_USER) || 'Eng. Roberto');
-  const [selectedProjectId, setSelectedProjectId] = useState(null); // null = Visão Geral
-  const [overviewTab, setOverviewTab] = useState('painel'); // 'painel' | 'gestao_mdo'
+  const [selectedProjectId, setSelectedProjectId] = useState(null);
+  const [overviewTab, setOverviewTab] = useState('painel');
   const [projectTab, setProjectTab] = useState('onepage');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -3751,6 +3725,7 @@ export default function App() {
   const [newProjectName, setNewProjectName] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [drillDownMetric, setDrillDownMetric] = useState(null);
+  const [previewDoc, setPreviewDoc] = useState(null);
   const [showSupabaseModal, setShowSupabaseModal] = useState(false);
   const [sbUrlInput, setSbUrlInput] = useState(supabaseCfg.url);
   const [sbKeyInput, setSbKeyInput] = useState(supabaseCfg.key);
@@ -3888,7 +3863,6 @@ export default function App() {
     setSbStatusMsg(`${projects.length} obra(s) sincronizada(s) na nuvem!`);
   };
 
-  // Operações de Obras
   const filteredProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return projects;
@@ -3913,6 +3887,35 @@ export default function App() {
     );
   };
 
+  const handleAttachProjectFile = (project, field, e) => {
+    const file = e.target.files?.[0];
+    if (!file || !project) return;
+    const blobUrl = URL.createObjectURL(file);
+    const persistAttachment = (dataUrl) => {
+      updateProjectById(project.id, {
+        attachments: { ...(project.attachments || {}), [field]: file.name },
+        attachmentFiles: {
+          ...(project.attachmentFiles || {}),
+          [field]: {
+            name: file.name,
+            type: file.type || '',
+            dataUrl: dataUrl || '',
+            blobUrl
+          }
+        }
+      });
+    };
+
+    if (file.size <= 3 * 1024 * 1024) {
+      const reader = new FileReader();
+      reader.onload = () => persistAttachment(typeof reader.result === 'string' ? reader.result : '');
+      reader.onerror = () => persistAttachment('');
+      reader.readAsDataURL(file);
+    } else {
+      persistAttachment('');
+    }
+  };
+
   const handleCreateProject = (e) => {
     e.preventDefault();
     const proj = createEmptyProject(newProjectName.trim() || `Obra Lazertec ${projects.length + 1}`);
@@ -3933,7 +3936,6 @@ export default function App() {
     setDeleteTarget(null);
   };
 
-  // Lista única de empreiteiros para autocompletar
   const allContractorNames = useMemo(() => {
     const set = new Set();
     projects.forEach((p) => {
@@ -3960,10 +3962,10 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col md:flex-row font-sans">
+    <div className="min-h-screen bg-slate-200/80 text-slate-950 flex flex-col md:flex-row font-sans leading-snug">
       {/* BARRA LATERAL DESKTOP (COMPACTA) */}
-      <aside className="hidden md:flex md:flex-col w-56 bg-[#041028] text-white shrink-0 border-r border-slate-800">
-        <div className="p-3 border-b border-white/10">
+      <aside className="hidden md:flex md:flex-col w-52 bg-[#041028] text-white shrink-0 border-r border-slate-800">
+        <div className="p-2.5 border-b border-white/10">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#00A2C9] to-[#0050A5] flex items-center justify-center font-black text-white shadow">
               LT
@@ -3978,13 +3980,13 @@ export default function App() {
         </div>
 
         {/* Navegação Visão Geral */}
-        <div className="p-2 space-y-1 border-b border-white/10">
+        <div className="p-2 space-y-0.5 border-b border-white/10">
           <button
             type="button"
             onClick={() => { setSelectedProjectId(null); setOverviewTab('painel'); }}
             className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
               !selectedProjectId && overviewTab === 'painel'
-                ? 'bg-[#00A2C9] text-white'
+                ? 'bg-[#007B9E] text-white'
                 : 'text-slate-300 hover:bg-white/10'
             }`}
           >
@@ -3995,7 +3997,7 @@ export default function App() {
             onClick={() => { setSelectedProjectId(null); setOverviewTab('gestao_financeira'); }}
             className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
               !selectedProjectId && overviewTab === 'gestao_financeira'
-                ? 'bg-[#00A2C9] text-white'
+                ? 'bg-[#007B9E] text-white'
                 : 'text-slate-300 hover:bg-white/10'
             }`}
           >
@@ -4006,7 +4008,7 @@ export default function App() {
             onClick={() => { setSelectedProjectId(null); setOverviewTab('gestao_prazos'); }}
             className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
               !selectedProjectId && overviewTab === 'gestao_prazos'
-                ? 'bg-[#00A2C9] text-white'
+                ? 'bg-[#007B9E] text-white'
                 : 'text-slate-300 hover:bg-white/10'
             }`}
           >
@@ -4017,7 +4019,7 @@ export default function App() {
             onClick={() => { setSelectedProjectId(null); setOverviewTab('gestao_mdo'); }}
             className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
               !selectedProjectId && overviewTab === 'gestao_mdo'
-                ? 'bg-[#00A2C9] text-white'
+                ? 'bg-[#007B9E] text-white'
                 : 'text-slate-300 hover:bg-white/10'
             }`}
           >
@@ -4027,14 +4029,14 @@ export default function App() {
 
         {/* Lista de Obras */}
         <div className="p-2 flex-1 flex flex-col min-h-0">
-          <div className="flex items-center justify-between px-1 mb-1.5">
+          <div className="flex items-center justify-between px-1 mb-1">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               Obras ({projects.length})
             </span>
             <button
               type="button"
               onClick={() => setShowNewModal(true)}
-              className="text-[10px] font-black bg-[#0050A5] hover:bg-[#00A2C9] text-white px-2 py-0.5 rounded flex items-center gap-0.5"
+              className="text-[10px] font-black bg-[#0050A5] hover:bg-[#007B9E] text-white px-2 py-0.5 rounded flex items-center gap-0.5"
             >
               <Plus className="w-3 h-3" /> Nova
             </button>
@@ -4051,7 +4053,7 @@ export default function App() {
             />
           </div>
 
-          <div className="space-y-1 overflow-y-auto flex-1 pr-0.5">
+          <div className="space-y-0.5 overflow-y-auto flex-1 pr-0.5">
             {filteredProjects.map((p) => (
               <button
                 key={p.id}
@@ -4070,7 +4072,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Rodapé Usuário */}
         <div className="p-2 border-t border-white/10">
           <div className="flex items-center gap-1.5 text-[10px] text-slate-400 mb-1">
             <User className="w-3 h-3" /> Usuário ativo:
@@ -4086,12 +4087,11 @@ export default function App() {
 
       {/* ÁREA PRINCIPAL */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* TOPBAR COMPACTA */}
-        <header className="bg-white border-b border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30">
-          <div className="flex items-center gap-2 min-w-0">
-            {/* Seletor Mobile (Android 1 linha) */}
+        {/* TOPBAR COMPACTA (ALTO CONTRASTE NO CELULAR) */}
+        <header className="bg-[#041028] md:bg-white text-white md:text-slate-950 border-b border-slate-800 md:border-slate-300 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 sticky top-0 z-30 shadow-xs">
+          <div className="flex items-center gap-1.5 min-w-0">
             <div className="flex md:hidden items-center gap-1.5">
-              <div className="w-7 h-7 rounded bg-[#041028] text-[#00A2C9] font-black text-xs flex items-center justify-center">
+              <div className="w-7 h-7 rounded bg-[#007B9E] text-white font-black text-xs flex items-center justify-center shrink-0">
                 LT
               </div>
               <select
@@ -4124,7 +4124,7 @@ export default function App() {
                     setProjectTab('onepage');
                   }
                 }}
-                className="text-xs font-black border border-slate-200 rounded px-2 py-1 bg-slate-50 max-w-[180px]"
+                className="text-xs font-black border border-cyan-400/50 rounded px-2 py-1 bg-[#0d1f44] text-white max-w-[185px]"
               >
                 <option value="__overview__">📊 Visão Geral</option>
                 <option value="__gestao_financeira__">📈 Gestão Financeira</option>
@@ -4136,22 +4136,21 @@ export default function App() {
               </select>
             </div>
 
-            {/* Título Desktop */}
             <div className="hidden md:flex items-center gap-2 min-w-0">
               {activeProject ? (
                 <>
                   <button
                     type="button"
                     onClick={() => setSelectedProjectId(null)}
-                    className="p-1 rounded hover:bg-slate-100 text-slate-500"
+                    className="p-1 rounded hover:bg-slate-100 text-slate-600"
                     title="Voltar para Visão Geral"
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
                   <div className="min-w-0">
                     <h1 className="text-sm font-black text-[#041028] truncate">{activeProject.nickname}</h1>
-                    <div className="text-[10px] text-slate-500 truncate flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-[#00A2C9]" />
+                    <div className="text-[10px] text-slate-600 truncate flex items-center gap-1">
+                      <MapPin className="w-3 h-3 text-[#007B9E]" />
                       {activeProject.client || 'Sem cliente'} • {activeProject.neighborhood || activeProject.address || 'São Paulo'}
                     </div>
                   </div>
@@ -4167,18 +4166,17 @@ export default function App() {
                       ? 'Gestão de Mão de Obra (Conta-Corrente)'
                       : 'Visão Geral da Carteira'}
                   </h1>
-                  <div className="text-[10px] text-slate-500">Lazertec Piscinas • Concreto Armado & Engenharia</div>
+                  <div className="text-[10px] text-slate-600">Lazertec Piscinas • Concreto Armado & Engenharia</div>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Ações Direita */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setShowNewModal(true)}
-              className="md:hidden bg-[#0050A5] text-white px-2 py-1 rounded text-[11px] font-black flex items-center gap-0.5"
+              className="md:hidden bg-[#007B9E] hover:bg-[#006482] text-white px-2 py-1 rounded text-[11px] font-black flex items-center gap-0.5"
             >
               <Plus className="w-3.5 h-3.5" /> Obra
             </button>
@@ -4187,7 +4185,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setDeleteTarget(activeProject)}
-                className="text-[11px] font-bold text-rose-600 hover:bg-rose-50 border border-rose-200 px-2 py-1 rounded-lg flex items-center gap-1"
+                className="text-[11px] font-bold text-rose-200 md:text-rose-700 hover:bg-rose-950/60 md:hover:bg-rose-50 border border-rose-400/50 md:border-rose-300 px-2 py-1 rounded-lg flex items-center gap-1"
               >
                 <Trash2 className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Excluir Obra</span>
               </button>
@@ -4196,10 +4194,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowSupabaseModal(true)}
-              className={`text-[11px] font-bold px-2.5 py-1 rounded-lg border flex items-center gap-1 transition ${
+              className={`text-[11px] font-bold px-2 py-1 rounded-lg border flex items-center gap-1 transition ${
                 supabaseCfg.connected
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                  ? 'bg-emerald-600 md:bg-emerald-50 text-white md:text-emerald-800 border-emerald-400 md:border-emerald-300'
+                  : 'bg-amber-500 md:bg-amber-50 text-slate-950 md:text-amber-900 border-amber-400 md:border-amber-300'
               }`}
             >
               {supabaseCfg.connected ? <Cloud className="w-3.5 h-3.5" /> : <CloudOff className="w-3.5 h-3.5" />}
@@ -4210,16 +4208,16 @@ export default function App() {
           </div>
         </header>
 
-        {/* SUB-NAVEGAÇÃO (VISÃO GERAL OU ABAS DA OBRA) */}
+        {/* SUB-NAVEGAÇÃO */}
         {!activeProject ? (
-          <div className="bg-white border-b border-slate-200 px-3 flex items-center gap-2 overflow-x-auto">
+          <div className="bg-white border-b border-slate-300 px-2 flex items-center gap-1 overflow-x-auto">
             <button
               type="button"
               onClick={() => setOverviewTab('painel')}
-              className={`py-2 px-2 text-xs font-black border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+              className={`py-1.5 px-2 text-xs font-black border-b-2 transition flex items-center gap-1 whitespace-nowrap ${
                 overviewTab === 'painel'
-                  ? 'border-[#00A2C9] text-[#0050A5]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[#0050A5] text-[#0050A5] bg-blue-50/60'
+                  : 'border-transparent text-slate-600 hover:text-slate-950'
               }`}
             >
               <BarChart3 className="w-3.5 h-3.5" /> Painel Geral
@@ -4227,10 +4225,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setOverviewTab('gestao_financeira')}
-              className={`py-2 px-2 text-xs font-black border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+              className={`py-1.5 px-2 text-xs font-black border-b-2 transition flex items-center gap-1 whitespace-nowrap ${
                 overviewTab === 'gestao_financeira'
-                  ? 'border-[#00A2C9] text-[#0050A5]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[#0050A5] text-[#0050A5] bg-blue-50/60'
+                  : 'border-transparent text-slate-600 hover:text-slate-950'
               }`}
             >
               <TrendingUp className="w-3.5 h-3.5" /> Gestão Financeira
@@ -4238,10 +4236,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => setOverviewTab('gestao_prazos')}
-              className={`py-2 px-2 text-xs font-black border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+              className={`py-1.5 px-2 text-xs font-black border-b-2 transition flex items-center gap-1 whitespace-nowrap ${
                 overviewTab === 'gestao_prazos'
-                  ? 'border-[#00A2C9] text-[#0050A5]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[#0050A5] text-[#0050A5] bg-blue-50/60'
+                  : 'border-transparent text-slate-600 hover:text-slate-950'
               }`}
             >
               <Clock className="w-3.5 h-3.5" /> Gestão de Prazos
@@ -4249,18 +4247,18 @@ export default function App() {
             <button
               type="button"
               onClick={() => setOverviewTab('gestao_mdo')}
-              className={`py-2 px-2 text-xs font-black border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+              className={`py-1.5 px-2 text-xs font-black border-b-2 transition flex items-center gap-1 whitespace-nowrap ${
                 overviewTab === 'gestao_mdo'
-                  ? 'border-[#00A2C9] text-[#0050A5]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[#0050A5] text-[#0050A5] bg-blue-50/60'
+                  : 'border-transparent text-slate-600 hover:text-slate-950'
               }`}
             >
               <Wallet className="w-3.5 h-3.5" /> Gestão de Mão de Obra
             </button>
           </div>
         ) : (
-          <div className="bg-white border-b border-slate-200 px-2 overflow-x-auto">
-            <div className="flex items-center gap-1 min-w-max">
+          <div className="bg-white border-b border-slate-300 px-1.5 overflow-x-auto">
+            <div className="flex items-center gap-0.5 min-w-max">
               {projectTabs.map((t) => {
                 const Icon = t.icon;
                 const isActive = projectTab === t.id;
@@ -4269,10 +4267,10 @@ export default function App() {
                     key={t.id}
                     type="button"
                     onClick={() => setProjectTab(t.id)}
-                    className={`py-2 px-2.5 text-[11px] font-black border-b-2 transition flex items-center gap-1 whitespace-nowrap ${
+                    className={`py-1.5 px-2 text-[11px] font-black border-b-2 transition flex items-center gap-1 whitespace-nowrap ${
                       isActive
-                        ? 'border-[#00A2C9] text-[#0050A5]'
-                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                        ? 'border-[#0050A5] text-[#0050A5] bg-blue-50/60'
+                        : 'border-transparent text-slate-600 hover:text-slate-950'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" /> {t.label}
@@ -4284,7 +4282,7 @@ export default function App() {
         )}
 
         {/* CONTEÚDO PRINCIPAL */}
-        <main className="p-2.5 sm:p-3 flex-1 overflow-y-auto">
+        <main className="p-2 sm:p-2.5 flex-1 overflow-y-auto">
           {!activeProject ? (
             overviewTab === 'painel' ? (
               <OverviewPanel
@@ -4327,6 +4325,7 @@ export default function App() {
                   updateProject={(patch) => updateProjectById(activeProject.id, patch)}
                   onNavigateTab={setProjectTab}
                   onOpenDrillDown={(key) => setDrillDownMetric(key)}
+                  onPreviewAttachment={(doc) => setPreviewDoc(doc)}
                 />
               )}
               {projectTab === 'cadastro' && (
@@ -4339,6 +4338,8 @@ export default function App() {
                 <TabVenda
                   project={activeProject}
                   updateProject={(patch) => updateProjectById(activeProject.id, patch)}
+                  onAttachFile={(field, e) => handleAttachProjectFile(activeProject, field, e)}
+                  onPreviewAttachment={(doc) => setPreviewDoc(doc)}
                 />
               )}
               {projectTab === 'mdo' && (
@@ -4401,6 +4402,17 @@ export default function App() {
         />
       )}
 
+      {/* MODAL VISUALIZAR ANEXO */}
+      {previewDoc && (
+        <AttachmentPreviewModal
+          docInfo={previewDoc}
+          onClose={() => setPreviewDoc(null)}
+          onAttachFile={
+            activeProject ? (field, e) => handleAttachProjectFile(activeProject, field, e) : null
+          }
+        />
+      )}
+
       {/* MODAL NOVA OBRA */}
       {showNewModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-3">
@@ -4457,7 +4469,7 @@ export default function App() {
           <div className="bg-white rounded-xl p-4 w-full max-w-md space-y-3 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
-                <Database className="w-4 h-4 text-[#00A2C9]" /> Conexão Supabase (Nuvem)
+                <Database className="w-4 h-4 text-[#007B9E]" /> Conexão Supabase (Nuvem)
               </h3>
               <button type="button" onClick={() => setShowSupabaseModal(false)} className="text-slate-400 hover:text-slate-700">
                 <X className="w-4 h-4" />
@@ -4465,7 +4477,7 @@ export default function App() {
             </div>
             <div className="space-y-2">
               <div>
-                <label className="text-[10px] font-bold text-slate-500">Project URL (ex: https://xyz.supabase.co)</label>
+                <label className="text-[10px] font-bold text-slate-600">Project URL (ex: https://xyz.supabase.co)</label>
                 <input
                   type="text"
                   value={sbUrlInput}
@@ -4475,7 +4487,7 @@ export default function App() {
                 />
               </div>
               <div>
-                <label className="text-[10px] font-bold text-slate-500">Anon Public Key</label>
+                <label className="text-[10px] font-bold text-slate-600">Anon Public Key</label>
                 <input
                   type="password"
                   value={sbKeyInput}
