@@ -32,14 +32,21 @@ import {
   ExternalLink,
   Pencil,
   Eye,
-  Download
+  Download,
+  Mic,
+  Square,
+  Upload,
+  Sparkles,
+  Printer,
+  Copy,
+  Send
 } from 'lucide-react';
 
 // ============================================================================
 // CONFIGURAÇÕES SUPABASE (COLE SUAS CHAVES ABAIXO AO PUBLICAR NO STACKBLITZ)
 // ============================================================================
-const DEFAULT_SUPABASE_URL = 'https://nojtlsfhpuesvhhfsbhy.supabase.co';
-const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5vanRsc2ZocHVlc3ZoaGZzYmh5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4Njc0MjMsImV4cCI6MjExMjQ0MzQyM30.E7aTiOmFuNJV6qV1_oJZmLOnbQjYBSYFHl26LGEXJGw';
+const DEFAULT_SUPABASE_URL = '';
+const DEFAULT_SUPABASE_ANON_KEY = '';
 
 const STORAGE_KEYS = {
   PROJECTS: 'lazertec_erp_projects_v2',
@@ -367,6 +374,7 @@ function createEmptyProject(nickname) {
       { id: `ck-${Date.now()}-4`, stage: 'Acabamento', text: 'Teste de impermeabilização 72h', done: false, checker: '', date: '' }
     ],
     invoices: [],
+    materialRequests: [],
     andamentoHistorico: [
       { id: `and-${Date.now()}`, date: start, stage: STAGES[0], description: 'Obra cadastrada no sistema.' }
     ]
@@ -3363,6 +3371,904 @@ function TabSupplyItems({ project, updateProject, field, title }) {
 }
 
 // ============================================================================
+// AUXILIARES DE IA (TRANSCRIÇÃO DE ÁUDIO) E GERAÇÃO DE PDF PARA COTAÇÃO
+// ============================================================================
+async function blobToBase64Data(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const base64 = result.includes(',') ? result.split(',')[1] : result;
+      resolve(base64);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function fetchGeminiWithBackoff(url, payload, retries = 3) {
+  let delay = 1000;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (res.ok) return res.json();
+    if (attempt < retries && (res.status === 429 || res.status >= 500)) {
+      await new Promise((r) => setTimeout(r, delay));
+      delay *= 2;
+      continue;
+    }
+    const errText = await res.text();
+    throw new Error(`Erro ${res.status}: ${errText.slice(0, 140)}`);
+  }
+  throw new Error('Não foi possível processar a solicitação.');
+}
+
+async function transcribeAndExtractMaterials({ audioBase64, audioMimeType, manualText }) {
+  const apiKey = '';
+  const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+  const systemPrompt =
+    'Você é um assistente técnico de suprimentos da Lazertec Piscinas (construção de piscinas em concreto armado). ' +
+    'Receba um áudio ou texto de um pedreiro/mestre de obras pedindo materiais, transcreva fielmente em português do Brasil ' +
+    'e estruture cada material solicitado em uma tabela clara para envio de orçamento a fornecedores. ' +
+    'Normalize unidades comuns de obra (sacos, m³, m², barras, un, kg, rolos, latas, galões, caixas, metros).';
+
+  const parts = [];
+  if (audioBase64) {
+    parts.push({
+      text: 'Transcreva o áudio abaixo do pedreiro e extraia todos os materiais solicitados em formato de tabela para cotação.'
+    });
+    parts.push({
+      inlineData: {
+        mimeType: audioMimeType || 'audio/webm',
+        data: audioBase64
+      }
+    });
+  } else {
+    parts.push({
+      text: `Extraia todos os materiais solicitados do texto abaixo em formato de tabela para cotação:\n\n${manualText}`
+    });
+  }
+
+  const payload = {
+    contents: [{ role: 'user', parts }],
+    systemInstruction: { parts: [{ text: systemPrompt }] },
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          transcription: { type: 'STRING' },
+          requester: { type: 'STRING' },
+          urgency: { type: 'STRING' },
+          notes: { type: 'STRING' },
+          items: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                quantity: { type: 'STRING' },
+                unit: { type: 'STRING' },
+                item: { type: 'STRING' },
+                notes: { type: 'STRING' }
+              },
+              propertyOrdering: ['quantity', 'unit', 'item', 'notes']
+            }
+          }
+        },
+        propertyOrdering: ['transcription', 'requester', 'urgency', 'notes', 'items']
+      }
+    }
+  };
+
+  const result = await fetchGeminiWithBackoff(apiUrl, payload);
+  const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!rawJson) throw new Error('Resposta vazia da IA.');
+  const parsed = JSON.parse(rawJson);
+  return {
+    transcription: parsed.transcription || manualText || '',
+    requester: parsed.requester || '',
+    urgency: parsed.urgency || 'Normal',
+    notes: parsed.notes || '',
+    items: Array.isArray(parsed.items)
+      ? parsed.items.map((it, idx) => ({
+          id: `req-it-${Date.now()}-${idx}`,
+          quantity: String(it.quantity || '1'),
+          unit: String(it.unit || 'un'),
+          item: String(it.item || '').trim(),
+          notes: String(it.notes || '').trim()
+        })).filter((it) => it.item)
+      : []
+  };
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function openMaterialRequestPdf(project, reqData) {
+  const rowsHtml = (reqData.items || [])
+    .map(
+      (it, idx) => `
+      <tr>
+        <td style="text-align:center;color:#475569;">${idx + 1}</td>
+        <td style="text-align:center;font-weight:700;">${escapeHtml(it.quantity)}</td>
+        <td style="text-align:center;">${escapeHtml(it.unit)}</td>
+        <td style="font-weight:700;color:#0f172a;">${escapeHtml(it.item)}</td>
+        <td style="color:#475569;">${escapeHtml(it.notes || '—')}</td>
+        <td style="text-align:right;color:#94a3b8;">R$</td>
+        <td style="text-align:right;color:#94a3b8;">R$</td>
+      </tr>`
+    )
+    .join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Solicitação de Orçamento - ${escapeHtml(project.nickname)}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+    body { margin: 0; color: #0f172a; background: #fff; font-size: 12px; line-height: 1.35; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0050A5; padding-bottom: 10px; margin-bottom: 12px; }
+    .brand { font-size: 22px; font-weight: 900; letter-spacing: -0.5px; color: #041028; }
+    .brand span { color: #00A2C9; }
+    .subbrand { font-size: 10px; color: #475569; margin-top: 2px; }
+    .doc-badge { text-align: right; }
+    .doc-badge .title { font-size: 14px; font-weight: 900; color: #0050A5; text-transform: uppercase; }
+    .doc-badge .meta { font-size: 11px; color: #334155; }
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; margin-bottom: 14px; }
+    .info-item { font-size: 11px; }
+    .info-item strong { color: #041028; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+    th { background: #041028; color: #fff; font-size: 10.5px; text-transform: uppercase; padding: 7px 6px; border: 1px solid #041028; text-align: left; }
+    td { padding: 7px 6px; border: 1px solid #cbd5e1; font-size: 11.5px; vertical-align: top; }
+    tr:nth-child(even) td { background: #f8fafc; }
+    .notes-box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 9px; background: #fffbeb; margin-bottom: 14px; font-size: 11px; }
+    .supplier-box { border: 1px dashed #64748b; border-radius: 6px; padding: 10px; font-size: 11px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .footer { margin-top: 16px; border-top: 1px solid #e2e8f0; padding-top: 8px; font-size: 10px; color: #64748b; display: flex; justify-content: space-between; }
+    .no-print { text-align: right; margin-bottom: 10px; }
+    .btn-print { background: #0050A5; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 12px; }
+    @media print { .no-print { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="no-print">
+    <button class="btn-print" onclick="window.print()">Salvar como PDF / Imprimir</button>
+  </div>
+  <div class="header">
+    <div>
+      <div class="brand">LAZER<span>TEC</span> PISCINAS</div>
+      <div class="subbrand">Rua Guaçuí, 45 • Mooca, São Paulo - SP • WhatsApp: (11) 91063-0741</div>
+    </div>
+    <div class="doc-badge">
+      <div class="title">Solicitação de Orçamento</div>
+      <div class="meta">Data: <strong>${escapeHtml(formatDateBR(reqData.date))}</strong> • Urgência: <strong>${escapeHtml(reqData.urgency || 'Normal')}</strong></div>
+    </div>
+  </div>
+
+  <div class="info-grid">
+    <div class="info-item"><strong>Obra:</strong> ${escapeHtml(project.nickname)}</div>
+    <div class="info-item"><strong>Solicitante:</strong> ${escapeHtml(reqData.requester || 'Equipe de Obra')}</div>
+    <div class="info-item"><strong>Local de Entrega:</strong> ${escapeHtml(reqData.deliveryAddress || [project.address, project.neighborhood].filter(Boolean).join(' - ') || 'A combinar')}</div>
+    <div class="info-item"><strong>Responsável Técnico:</strong> ${escapeHtml(project.manager || 'Lazertec Piscinas')}</div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:32px;text-align:center;">#</th>
+        <th style="width:55px;text-align:center;">Qtd</th>
+        <th style="width:65px;text-align:center;">Unid.</th>
+        <th>Descrição do Material / Especificação</th>
+        <th style="width:160px;">Observações</th>
+        <th style="width:82px;text-align:right;">Vlr. Unit.</th>
+        <th style="width:88px;text-align:right;">Vlr. Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml || '<tr><td colspan="7" style="text-align:center;color:#64748b;">Nenhum item listado.</td></tr>'}
+    </tbody>
+  </table>
+
+  ${reqData.notes ? `<div class="notes-box"><strong>Observações Gerais do Pedido:</strong> ${escapeHtml(reqData.notes)}</div>` : ''}
+
+  <div class="supplier-box">
+    <div><strong>Fornecedor:</strong><br /><br />___________________________</div>
+    <div><strong>Prazo de Entrega:</strong><br /><br />___________________________</div>
+    <div><strong>Cond. Pagamento / Frete:</strong><br /><br />___________________________</div>
+  </div>
+
+  <div class="footer">
+    <span>Lazertec Piscinas — 20 anos oferecendo lazer e tecnologia com qualidade</span>
+    <span>Enviar cotação para (11) 91063-0741</span>
+  </div>
+  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };</script>
+</body>
+</html>`;
+
+  const win = window.open('', '_blank', 'width=900,height=700');
+  if (win) {
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    return true;
+  }
+  return false;
+}
+
+// ============================================================================
+// ABA EXTRA: SOLICITAÇÃO DE MATERIAL (ÁUDIO -> TRANSCRIÇÃO -> TABELA -> PDF)
+// ============================================================================
+function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
+  const savedRequests = project.materialRequests || [];
+  const defaultAddress = [project.address, project.neighborhood].filter(Boolean).join(' - ');
+
+  // Estado do pedido em edição
+  const [editingId, setEditingId] = useState(null);
+  const [reqDate, setReqDate] = useState(todayISO());
+  const [requester, setRequester] = useState('');
+  const [urgency, setUrgency] = useState('Normal');
+  const [deliveryAddress, setDeliveryAddress] = useState(defaultAddress);
+  const [transcription, setTranscription] = useState('');
+  const [notes, setNotes] = useState('');
+  const [items, setItems] = useState([]);
+
+  // Estado de gravação/áudio
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [audioUrl, setAudioUrl] = useState('');
+  const [audioBlob, setAudioBlob] = useState(null);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [statusMsg, setStatusMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const mediaRecorderRef = React.useRef(null);
+  const chunksRef = React.useRef([]);
+  const timerRef = React.useRef(null);
+
+  // Novo item manual
+  const [newQty, setNewQty] = useState('1');
+  const [newUnit, setNewUnit] = useState('un');
+  const [newItemName, setNewItemName] = useState('');
+  const [newItemNote, setNewItemNote] = useState('');
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+    };
+  }, []);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setReqDate(todayISO());
+    setRequester('');
+    setUrgency('Normal');
+    setDeliveryAddress(defaultAddress);
+    setTranscription('');
+    setNotes('');
+    setItems([]);
+    setAudioUrl('');
+    setAudioBlob(null);
+    setStatusMsg('');
+    setErrorMsg('');
+  };
+
+  const processAudioBlob = async (blob, mimeType) => {
+    setIsProcessing(true);
+    setErrorMsg('');
+    setStatusMsg('Transcrevendo áudio e montando a tabela de materiais...');
+    try {
+      const base64 = await blobToBase64Data(blob);
+      const extracted = await transcribeAndExtractMaterials({
+        audioBase64: base64,
+        audioMimeType: mimeType || blob.type || 'audio/webm'
+      });
+      setTranscription(extracted.transcription);
+      if (extracted.requester && !requester) setRequester(extracted.requester);
+      if (extracted.urgency) setUrgency(extracted.urgency);
+      if (extracted.notes) setNotes(extracted.notes);
+      setItems((prev) => [...prev, ...extracted.items]);
+      setStatusMsg(`Áudio transcrito! ${extracted.items.length} item(ns) identificado(s) na tabela.`);
+    } catch (err) {
+      setErrorMsg(`Não foi possível transcrever automaticamente (${err.message}). Você pode digitar o texto abaixo e clicar em "Extrair Tabela" ou adicionar itens manualmente.`);
+      setStatusMsg('');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleStartRecording = async () => {
+    setErrorMsg('');
+    setStatusMsg('');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setErrorMsg('Gravação de microfone não suportada neste navegador. Use o botão "Enviar Áudio" ou digite o pedido.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredMime = MediaRecorder.isTypeSupported('audio/webm')
+        ? 'audio/webm'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+        ? 'audio/mp4'
+        : '';
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        if (timerRef.current) clearInterval(timerRef.current);
+        const mime = recorder.mimeType || preferredMime || 'audio/webm';
+        const blob = new Blob(chunksRef.current, { type: mime });
+        setAudioBlob(blob);
+        setAudioUrl(URL.createObjectURL(blob));
+        setIsRecording(false);
+        processAudioBlob(blob, mime);
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecording(true);
+      setRecordingSeconds(0);
+      timerRef.current = setInterval(() => {
+        setRecordingSeconds((s) => s + 1);
+      }, 1000);
+    } catch (err) {
+      setErrorMsg(`Permissão de microfone negada ou indisponível (${err.message}).`);
+    }
+  };
+
+  const handleStopRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const handleUploadAudio = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAudioBlob(file);
+    setAudioUrl(URL.createObjectURL(file));
+    processAudioBlob(file, file.type || 'audio/mpeg');
+    e.target.value = '';
+  };
+
+  const handleExtractFromText = async () => {
+    if (!transcription.trim()) return;
+    setIsProcessing(true);
+    setErrorMsg('');
+    setStatusMsg('Organizando texto em tabela de materiais...');
+    try {
+      const extracted = await transcribeAndExtractMaterials({ manualText: transcription.trim() });
+      if (extracted.requester && !requester) setRequester(extracted.requester);
+      if (extracted.urgency) setUrgency(extracted.urgency);
+      if (extracted.notes && !notes) setNotes(extracted.notes);
+      setItems((prev) => [...prev, ...extracted.items]);
+      setStatusMsg(`${extracted.items.length} item(ns) extraído(s) para a tabela.`);
+    } catch (err) {
+      setErrorMsg(`Falha ao extrair via IA (${err.message}). Adicione os itens manualmente na tabela abaixo.`);
+      setStatusMsg('');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleAddManualItem = (e) => {
+    e.preventDefault();
+    if (!newItemName.trim()) return;
+    setItems((prev) => [
+      ...prev,
+      {
+        id: `req-it-${Date.now()}`,
+        quantity: newQty.trim() || '1',
+        unit: newUnit.trim() || 'un',
+        item: newItemName.trim(),
+        notes: newItemNote.trim()
+      }
+    ]);
+    setNewQty('1');
+    setNewItemName('');
+    setNewItemNote('');
+  };
+
+  const updateItemCell = (id, key, val) => {
+    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, [key]: val } : it)));
+  };
+
+  const removeItemRow = (id) => {
+    setItems((prev) => prev.filter((it) => it.id !== id));
+  };
+
+  const buildCurrentRequestObject = () => ({
+    id: editingId || `sol-${Date.now()}`,
+    date: reqDate || todayISO(),
+    requester: requester.trim() || activeUser || 'Pedreiro / Obra',
+    urgency,
+    deliveryAddress: deliveryAddress.trim() || defaultAddress,
+    transcription: transcription.trim(),
+    notes: notes.trim(),
+    items
+  });
+
+  const handleSaveRequest = () => {
+    if (items.length === 0 && !transcription.trim()) {
+      setErrorMsg('Grave um áudio ou adicione pelo menos 1 item antes de salvar.');
+      return;
+    }
+    const obj = buildCurrentRequestObject();
+    const exists = savedRequests.some((r) => r.id === obj.id);
+    const nextList = exists
+      ? savedRequests.map((r) => (r.id === obj.id ? obj : r))
+      : [obj, ...savedRequests];
+    updateProject({ materialRequests: nextList });
+    setEditingId(obj.id);
+    setStatusMsg('Solicitação salva no histórico da obra!');
+    setErrorMsg('');
+  };
+
+  const handleGeneratePdf = (reqObj = null) => {
+    const target = reqObj || buildCurrentRequestObject();
+    if (!target.items || target.items.length === 0) {
+      setErrorMsg('Adicione pelo menos 1 item na tabela para gerar o PDF.');
+      return;
+    }
+    const ok = openMaterialRequestPdf(project, target);
+    if (!ok) {
+      setErrorMsg('Pop-up bloqueado pelo navegador. Permita pop-ups para abrir e salvar o PDF.');
+    } else {
+      setStatusMsg('PDF aberto! Escolha "Salvar como PDF" para enviar aos fornecedores.');
+    }
+  };
+
+  const handleCopyWhatsApp = async (reqObj = null) => {
+    const target = reqObj || buildCurrentRequestObject();
+    const lines = [
+      `*SOLICITAÇÃO DE ORÇAMENTO — LAZERTEC PISCINAS*`,
+      `Obra: ${project.nickname}`,
+      `Entrega: ${target.deliveryAddress || 'A combinar'}`,
+      `Data: ${formatDateBR(target.date)} | Urgência: ${target.urgency}`,
+      '',
+      '*MATERIAIS SOLICITADOS:*',
+      ...(target.items || []).map(
+        (it, i) => `${i + 1}. ${it.quantity} ${it.unit} — ${it.item}${it.notes ? ` (${it.notes})` : ''}`
+      ),
+      target.notes ? `\nObs: ${target.notes}` : '',
+      '\nFavor retornar com valores unitários, total, prazo de entrega e frete.'
+    ].filter((l) => l !== undefined);
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setStatusMsg('Lista copiada! Cole diretamente no WhatsApp dos fornecedores.');
+    } catch {
+      setErrorMsg('Não foi possível copiar automaticamente.');
+    }
+  };
+
+  const handleSendToMaterialsTab = () => {
+    if (items.length === 0) return;
+    const newMaterials = items.map((it, idx) => ({
+      id: `materials-${Date.now()}-${idx}`,
+      date: reqDate || todayISO(),
+      item: `${it.quantity} ${it.unit} - ${it.item}${it.notes ? ` (${it.notes})` : ''}`,
+      supplier: 'Em Cotação',
+      status: 'A Comprar',
+      total: 0
+    }));
+    updateProject({ materials: [...newMaterials, ...(project.materials || [])] });
+    setStatusMsg(`${newMaterials.length} item(ns) enviado(s) para a aba Materiais com status "A Comprar"!`);
+  };
+
+  const loadSavedRequest = (r) => {
+    setEditingId(r.id);
+    setReqDate(r.date || todayISO());
+    setRequester(r.requester || '');
+    setUrgency(r.urgency || 'Normal');
+    setDeliveryAddress(r.deliveryAddress || defaultAddress);
+    setTranscription(r.transcription || '');
+    setNotes(r.notes || '');
+    setItems(r.items || []);
+    setAudioUrl('');
+    setAudioBlob(null);
+    setStatusMsg('Solicitação carregada para edição ou geração de PDF.');
+    setErrorMsg('');
+  };
+
+  const formatTimer = (sec) => {
+    const m = String(Math.floor(sec / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  };
+
+  return (
+    <div className="space-y-2.5">
+      {/* Bloco 1: Gravação / Envio de Áudio do Pedreiro */}
+      <div className="bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
+          <div>
+            <h3 className="text-xs font-black text-slate-950 flex items-center gap-1.5">
+              <Mic className="w-4 h-4 text-[#007B9E]" />
+              Solicitação de Material por Áudio (Pedreiro → Tabela → PDF)
+            </h3>
+            <p className="text-[10.5px] text-slate-600">
+              Grave o pedido falando os materiais e quantidades ou envie um áudio do WhatsApp para gerar a tabela de cotação.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={resetForm}
+            className="text-[10.5px] font-bold px-2 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100"
+          >
+            + Nova Solicitação
+          </button>
+        </div>
+
+        {/* Botões grandes de gravação e upload (otimizados para celular na obra) */}
+        <div className="flex flex-wrap items-center gap-2">
+          {!isRecording ? (
+            <button
+              type="button"
+              onClick={handleStartRecording}
+              disabled={isProcessing}
+              className="flex-1 sm:flex-none bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-black px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+            >
+              <Mic className="w-4 h-4" /> Gravar Áudio do Pedido
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleStopRecording}
+              className="flex-1 sm:flex-none bg-slate-900 hover:bg-slate-800 text-white text-xs font-black px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 shadow-sm animate-pulse cursor-pointer"
+            >
+              <Square className="w-4 h-4 fill-rose-500 text-rose-500" />
+              Parar e Transcrever ({formatTimer(recordingSeconds)})
+            </button>
+          )}
+
+          <label className="flex-1 sm:flex-none bg-[#0050A5] hover:bg-[#003f82] text-white text-xs font-black px-3.5 py-2.5 rounded-lg flex items-center justify-center gap-1.5 cursor-pointer shadow-sm">
+            <Upload className="w-4 h-4" /> Enviar Áudio (WhatsApp/MP3)
+            <input
+              type="file"
+              accept="audio/*,.ogg,.opus,.m4a,.mp3,.wav,.webm"
+              className="hidden"
+              onChange={handleUploadAudio}
+              disabled={isProcessing || isRecording}
+            />
+          </label>
+
+          {audioUrl && (
+            <div className="flex items-center gap-2 bg-slate-100 border border-slate-300 rounded-lg px-2 py-1">
+              <audio controls src={audioUrl} className="h-8 max-w-[210px]" />
+              {audioBlob && !isProcessing && (
+                <button
+                  type="button"
+                  onClick={() => processAudioBlob(audioBlob, audioBlob.type)}
+                  className="text-[10.5px] font-black text-[#0050A5] hover:underline whitespace-nowrap"
+                >
+                  Reprocessar
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Status / Mensagens */}
+        {isProcessing && (
+          <div className="bg-blue-50 border border-blue-300 text-[#0050A5] text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-2">
+            <Sparkles className="w-4 h-4 animate-spin shrink-0" />
+            {statusMsg || 'Processando áudio com IA...'}
+          </div>
+        )}
+        {!isProcessing && statusMsg && (
+          <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold px-3 py-1.5 rounded-lg">
+            {statusMsg}
+          </div>
+        )}
+        {errorMsg && (
+          <div className="bg-rose-50 border border-rose-300 text-rose-900 text-xs font-bold px-3 py-1.5 rounded-lg">
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Transcrição do Áudio (editável e com extração via texto) */}
+        <div className="space-y-1">
+          <div className="flex items-center justify-between">
+            <label className="text-[10.5px] font-black text-slate-700">
+              Transcrição da Mensagem de Áudio (ou digite/cole o pedido)
+            </label>
+            <button
+              type="button"
+              onClick={handleExtractFromText}
+              disabled={isProcessing || !transcription.trim()}
+              className="text-[10.5px] font-black text-white bg-[#007B9E] hover:bg-[#006482] disabled:opacity-40 px-2.5 py-0.5 rounded flex items-center gap-1"
+            >
+              <Sparkles className="w-3 h-3" /> Extrair Tabela do Texto
+            </button>
+          </div>
+          <textarea
+            rows={2}
+            placeholder="Ex: Preciso de 20 sacos de cimento CP-II, 3 metros de areia média lavada, 15 barras de ferro 10mm e 2 caixas de prego 18x27 para quinta-feira..."
+            value={transcription}
+            onChange={(e) => setTranscription(e.target.value)}
+            className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-slate-50 focus:bg-white"
+          />
+        </div>
+
+        {/* Dados do Cabeçalho do Pedido */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          <div>
+            <label className="text-[10px] font-bold text-slate-600">Data do Pedido</label>
+            <input
+              type="date"
+              value={reqDate}
+              onChange={(e) => setReqDate(e.target.value)}
+              className="w-full text-xs border border-slate-300 rounded px-2 py-1"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-slate-600">Pedreiro / Solicitante</label>
+            <input
+              type="text"
+              placeholder="Ex: Mestre João"
+              value={requester}
+              onChange={(e) => setRequester(e.target.value)}
+              className="w-full text-xs font-bold border border-slate-300 rounded px-2 py-1"
+            />
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-slate-600">Urgência</label>
+            <select
+              value={urgency}
+              onChange={(e) => setUrgency(e.target.value)}
+              className="w-full text-xs font-bold border border-slate-300 rounded px-2 py-1 bg-white"
+            >
+              <option value="Normal">Normal</option>
+              <option value="Urgente (24h)">Urgente (24h)</option>
+              <option value="Programado">Programado</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-slate-600">Local de Entrega</label>
+            <input
+              type="text"
+              value={deliveryAddress}
+              onChange={(e) => setDeliveryAddress(e.target.value)}
+              placeholder="Endereço da obra"
+              className="w-full text-xs border border-slate-300 rounded px-2 py-1"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Bloco 2: Tabela Editável de Materiais Solicitados + Ações de PDF */}
+      <div className="bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
+          <h3 className="text-xs font-black text-slate-950">
+            Tabela de Materiais para Orçamento ({items.length} {items.length === 1 ? 'item' : 'itens'})
+          </h3>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleSaveRequest}
+              className="text-[11px] font-black bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg flex items-center gap-1"
+            >
+              <Check className="w-3.5 h-3.5" /> Salvar Pedido
+            </button>
+            <button
+              type="button"
+              onClick={() => handleGeneratePdf()}
+              className="text-[11px] font-black bg-[#0050A5] hover:bg-[#003f82] text-white px-2.5 py-1 rounded-lg flex items-center gap-1"
+            >
+              <Printer className="w-3.5 h-3.5" /> Gerar PDF p/ Fornecedor
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCopyWhatsApp()}
+              className="text-[11px] font-black bg-[#007B9E] hover:bg-[#006482] text-white px-2.5 py-1 rounded-lg flex items-center gap-1"
+            >
+              <Copy className="w-3.5 h-3.5" /> Copiar WhatsApp
+            </button>
+            {items.length > 0 && (
+              <button
+                type="button"
+                onClick={handleSendToMaterialsTab}
+                className="text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 px-2 py-1 rounded-lg flex items-center gap-1"
+                title="Lançar itens na aba Materiais como A Comprar"
+              >
+                <Send className="w-3 h-3" /> Enviar p/ Materiais
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Adicionar item manual na tabela */}
+        <form onSubmit={handleAddManualItem} className="grid grid-cols-12 gap-1">
+          <input
+            type="text"
+            placeholder="Qtd"
+            value={newQty}
+            onChange={(e) => setNewQty(e.target.value)}
+            className="col-span-2 sm:col-span-1 text-xs font-bold border border-slate-300 rounded px-1.5 py-1 text-center"
+          />
+          <input
+            type="text"
+            placeholder="Unid"
+            value={newUnit}
+            onChange={(e) => setNewUnit(e.target.value)}
+            className="col-span-3 sm:col-span-2 text-xs border border-slate-300 rounded px-1.5 py-1"
+          />
+          <input
+            type="text"
+            placeholder="Material / Especificação"
+            value={newItemName}
+            onChange={(e) => setNewItemName(e.target.value)}
+            className="col-span-7 sm:col-span-5 text-xs border border-slate-300 rounded px-2 py-1"
+            required
+          />
+          <input
+            type="text"
+            placeholder="Obs. (marca, bitola...)"
+            value={newItemNote}
+            onChange={(e) => setNewItemNote(e.target.value)}
+            className="col-span-9 sm:col-span-3 text-xs border border-slate-300 rounded px-2 py-1"
+          />
+          <button type="submit" className="col-span-3 sm:col-span-1 bg-[#041028] hover:bg-slate-800 text-white text-xs font-black rounded py-1">
+            + Item
+          </button>
+        </form>
+
+        {/* Tabela editável */}
+        <div className="border border-slate-300 rounded-lg overflow-x-auto">
+          <table className="w-full text-xs leading-tight">
+            <thead className="bg-[#041028] text-white text-[10px] uppercase">
+              <tr>
+                <th className="w-8 px-1.5 py-1.5 text-center">#</th>
+                <th className="w-16 px-1.5 py-1.5 text-center">Qtd</th>
+                <th className="w-20 px-1.5 py-1.5">Unid.</th>
+                <th className="px-2 py-1.5 text-left">Material / Especificação</th>
+                <th className="px-2 py-1.5 text-left">Observações</th>
+                <th className="w-8"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {items.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-center py-5 text-slate-500">
+                    Grave um áudio do pedreiro ou adicione itens acima para montar a tabela de cotação.
+                  </td>
+                </tr>
+              ) : (
+                items.map((it, idx) => (
+                  <tr key={it.id} className="hover:bg-blue-50/40">
+                    <td className="px-1.5 py-1 text-center font-bold text-slate-500">{idx + 1}</td>
+                    <td className="px-1 py-1">
+                      <input
+                        type="text"
+                        value={it.quantity}
+                        onChange={(e) => updateItemCell(it.id, 'quantity', e.target.value)}
+                        className="w-full text-center font-black border border-slate-200 rounded px-1 py-0.5 bg-white"
+                      />
+                    </td>
+                    <td className="px-1 py-1">
+                      <input
+                        type="text"
+                        value={it.unit}
+                        onChange={(e) => updateItemCell(it.id, 'unit', e.target.value)}
+                        className="w-full border border-slate-200 rounded px-1 py-0.5 bg-white"
+                      />
+                    </td>
+                    <td className="px-1 py-1">
+                      <input
+                        type="text"
+                        value={it.item}
+                        onChange={(e) => updateItemCell(it.id, 'item', e.target.value)}
+                        className="w-full font-bold text-slate-950 border border-slate-200 rounded px-1.5 py-0.5 bg-white"
+                      />
+                    </td>
+                    <td className="px-1 py-1">
+                      <input
+                        type="text"
+                        value={it.notes}
+                        onChange={(e) => updateItemCell(it.id, 'notes', e.target.value)}
+                        className="w-full text-slate-700 border border-slate-200 rounded px-1.5 py-0.5 bg-white"
+                      />
+                    </td>
+                    <td className="px-1 py-1 text-center">
+                      <button
+                        type="button"
+                        onClick={() => removeItemRow(it.id)}
+                        className="text-slate-400 hover:text-rose-700"
+                        title="Remover linha"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div>
+          <label className="text-[10px] font-bold text-slate-600">Observações Gerais para o Fornecedor (sai no PDF)</label>
+          <input
+            type="text"
+            placeholder="Ex: Descarga em condomínio fechado, horário das 08h às 16h..."
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="w-full text-xs border border-slate-300 rounded px-2 py-1"
+          />
+        </div>
+      </div>
+
+      {/* Bloco 3: Histórico de Solicitações Salvas na Obra */}
+      {savedRequests.length > 0 && (
+        <div className="bg-white border border-slate-300 rounded-lg overflow-hidden shadow-xs">
+          <div className="px-3 py-1.5 bg-slate-100 border-b border-slate-300 text-xs font-black text-slate-900">
+            Histórico de Solicitações desta Obra ({savedRequests.length})
+          </div>
+          <div className="divide-y divide-slate-200">
+            {savedRequests.map((r) => (
+              <div key={r.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 hover:bg-blue-50/40 text-xs">
+                <div className="min-w-0 flex-1">
+                  <div className="font-black text-slate-950 truncate">
+                    {formatDateBR(r.date)} • {r.requester} ({(r.items || []).length} itens)
+                  </div>
+                  <div className="text-[10.5px] text-slate-600 truncate">
+                    {r.transcription || (r.items || []).map((i) => i.item).join(', ')}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => loadSavedRequest(r)}
+                    className="text-[10.5px] font-bold px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-800"
+                  >
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleGeneratePdf(r)}
+                    className="text-[10.5px] font-black px-2 py-1 rounded bg-[#0050A5] hover:bg-[#003f82] text-white flex items-center gap-1"
+                  >
+                    <Printer className="w-3 h-3" /> PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateProject({ materialRequests: savedRequests.filter((x) => x.id !== r.id) })
+                    }
+                    className="text-slate-400 hover:text-rose-700 p-1"
+                    title="Excluir solicitação"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================================
 // ABA 7: CHECKLISTS (COM CHECADOR, DATA DE CHECAGEM E EXCLUSÃO DE ITEM)
 // ============================================================================
 function TabChecklist({ project, updateProject, activeUser }) {
@@ -3955,6 +4861,7 @@ export default function App() {
     { id: 'venda', label: 'Vendas', icon: DollarSign },
     { id: 'mdo', label: 'Mão de Obra', icon: Wrench },
     { id: 'materiais', label: 'Materiais', icon: Package },
+    { id: 'solicitacao', label: 'Solicitação Material', icon: Mic },
     { id: 'equipamentos', label: 'Equipamentos', icon: Droplets },
     { id: 'checklist', label: 'Checklists', icon: ClipboardCheck },
     { id: 'contabilidade', label: 'Contabilidade', icon: Calculator },
@@ -4359,6 +5266,13 @@ export default function App() {
                   updateProject={(patch) => updateProjectById(activeProject.id, patch)}
                   field="materials"
                   title="Materiais"
+                />
+              )}
+              {projectTab === 'solicitacao' && (
+                <TabSolicitacaoMaterial
+                  project={activeProject}
+                  updateProject={(patch) => updateProjectById(activeProject.id, patch)}
+                  activeUser={activeUser}
                 />
               )}
               {projectTab === 'equipamentos' && (
