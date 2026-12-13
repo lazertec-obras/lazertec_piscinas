@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Plus,
+  Minus,
   Trash2,
   Cloud,
   CloudOff,
@@ -45,14 +46,16 @@ import {
 // ============================================================================
 // CONFIGURAÇÕES SUPABASE (COLE SUAS CHAVES ABAIXO AO PUBLICAR NO STACKBLITZ)
 // ============================================================================
-const DEFAULT_SUPABASE_URL = '';
-const DEFAULT_SUPABASE_ANON_KEY = '';
+const DEFAULT_SUPABASE_URL = 'https://nojtlsfhpuesvhhfsbhy.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5vanRsc2ZocHVlc3ZoaGZzYmh5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4Njc0MjMsImV4cCI6MjExMjQ0MzQyM30.E7aTiOmFuNJV6qV1_oJZmLOnbQjYBSYFHl26LGEXJGw';
+const DEFAULT_GEMINI_API_KEY = '';
 
 const STORAGE_KEYS = {
   PROJECTS: 'lazertec_erp_projects_v2',
   CONTRACTOR_PAYMENTS: 'lazertec_erp_contractor_payments_v1',
   SUPABASE_CFG: 'lazertec_erp_supabase_cfg_v2',
-  ACTIVE_USER: 'lazertec_erp_active_user_v1'
+  ACTIVE_USER: 'lazertec_erp_active_user_v1',
+  GEMINI_KEY: 'lazertec_erp_gemini_key_v1'
 };
 
 const STAGES = [
@@ -575,6 +578,61 @@ function MiniRing({ pct = 0, color = '#0050A5', label, sublabel }) {
 }
 
 // ============================================================================
+// COMPONENTE BLOCO COMPACTÁVEL (+ / −) PARA TODOS OS BLOCOS DE INFORMAÇÕES
+// ============================================================================
+function CollapsibleBlock({
+  title,
+  icon: Icon,
+  iconClassName = 'text-[#007B9E]',
+  rightContent = null,
+  defaultOpen = true,
+  headerClassName = '',
+  bodyClassName = 'p-2.5',
+  className = '',
+  darkHeader = false,
+  children
+}) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
+
+  return (
+    <div className={`bg-white border border-slate-300 rounded-lg shadow-xs overflow-hidden ${className}`}>
+      <div
+        className={`px-2.5 py-1.5 flex items-center justify-between gap-2 ${
+          darkHeader
+            ? 'bg-[#041028] text-white'
+            : isOpen
+            ? 'bg-white border-b border-slate-200 text-slate-950'
+            : 'bg-white text-slate-950'
+        } ${headerClassName}`}
+      >
+        <button
+          type="button"
+          onClick={() => setIsOpen((v) => !v)}
+          className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer group"
+          title={isOpen ? 'Compactar bloco' : 'Expandir bloco'}
+        >
+          <span
+            className={`w-5 h-5 rounded flex items-center justify-center shrink-0 border transition ${
+              darkHeader
+                ? 'bg-white/10 border-white/25 text-cyan-300 group-hover:bg-white/20'
+                : 'bg-slate-100 border-slate-300 text-[#0050A5] group-hover:bg-blue-50 group-hover:border-[#0050A5]'
+            }`}
+          >
+            {isOpen ? <Minus className="w-3 h-3 stroke-[3]" /> : <Plus className="w-3 h-3 stroke-[3]" />}
+          </span>
+          {Icon && <Icon className={`w-3.5 h-3.5 shrink-0 ${iconClassName}`} />}
+          <span className={`text-xs font-black truncate ${darkHeader ? 'text-white' : 'text-slate-950'}`}>
+            {title}
+          </span>
+        </button>
+        {rightContent && <div className="flex items-center gap-1.5 shrink-0">{rightContent}</div>}
+      </div>
+      {isOpen && <div className={bodyClassName}>{children}</div>}
+    </div>
+  );
+}
+
+// ============================================================================
 // MODAL DE VISUALIZAÇÃO DE ANEXOS (PROJETO, CONTRATO E ORÇAMENTO)
 // ============================================================================
 function AttachmentPreviewModal({ docInfo, onClose, onAttachFile }) {
@@ -1090,24 +1148,35 @@ function KpiStrip({ metrics, onOpenDrillDown, isOverview = false }) {
   ];
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9 gap-1.5">
-      {cards.map((c) => (
-        <button
-          key={c.key}
-          type="button"
-          onClick={() => onOpenDrillDown(c.key)}
-          className={`text-left bg-white border border-slate-300 border-l-4 ${c.accent} rounded-lg px-2 py-1.5 shadow-xs transition group cursor-pointer`}
-          title={`Clique para abrir composição (drill-down) de ${c.label}`}
-        >
-          <div className="flex items-center justify-between gap-1 leading-none">
-            <span className="text-[10px] font-extrabold uppercase tracking-tight text-slate-600 truncate">{c.label}</span>
-            <ChevronRight className="w-3 h-3 text-slate-400 group-hover:text-[#0050A5] shrink-0 transition" />
-          </div>
-          <div className={`text-[13px] sm:text-sm font-black leading-tight mt-0.5 truncate ${c.valColor}`}>{c.value}</div>
-          <div className="text-[9.5px] font-semibold text-slate-600 leading-tight truncate">{c.sub}</div>
-        </button>
-      ))}
-    </div>
+    <CollapsibleBlock
+      title={isOverview ? 'Indicadores Gerais da Carteira' : 'Indicadores da Obra'}
+      icon={BarChart3}
+      bodyClassName="p-1.5 bg-slate-100/70"
+      rightContent={
+        <span className="text-[10px] font-black text-[#0050A5] bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded">
+          Venda: {formatCompactBRL(metrics.grossSale)}
+        </span>
+      }
+    >
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9 gap-1.5">
+        {cards.map((c) => (
+          <button
+            key={c.key}
+            type="button"
+            onClick={() => onOpenDrillDown(c.key)}
+            className={`text-left bg-white border border-slate-300 border-l-4 ${c.accent} rounded-lg px-2 py-1.5 shadow-xs transition group cursor-pointer`}
+            title={`Clique para abrir composição (drill-down) de ${c.label}`}
+          >
+            <div className="flex items-center justify-between gap-1 leading-none">
+              <span className="text-[10px] font-extrabold uppercase tracking-tight text-slate-600 truncate">{c.label}</span>
+              <ChevronRight className="w-3 h-3 text-slate-400 group-hover:text-[#0050A5] shrink-0 transition" />
+            </div>
+            <div className={`text-[13px] sm:text-sm font-black leading-tight mt-0.5 truncate ${c.valColor}`}>{c.value}</div>
+            <div className="text-[9.5px] font-semibold text-slate-600 leading-tight truncate">{c.sub}</div>
+          </button>
+        ))}
+      </div>
+    </CollapsibleBlock>
   );
 }
 
@@ -1192,13 +1261,13 @@ function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
   return (
     <div className="space-y-2.5">
       {/* DRE Consolidado Clicável */}
-      <div className="bg-white border border-slate-300 rounded-lg overflow-hidden shadow-xs">
-        <div className="px-3 py-1.5 bg-[#041028] text-white flex items-center justify-between">
-          <h3 className="text-xs font-black flex items-center gap-1.5">
-            <TrendingUp className="w-3.5 h-3.5 text-[#00A2C9]" />
-            DRE Consolidado da Carteira (Clique na linha para abrir por Obra)
-          </h3>
-        </div>
+      <CollapsibleBlock
+        title="DRE Consolidado da Carteira (Clique na linha para abrir por Obra)"
+        icon={TrendingUp}
+        iconClassName="text-[#00A2C9]"
+        darkHeader
+        bodyClassName="p-0"
+      >
         <div className="divide-y divide-slate-200">
           {dreRows.map((row) => {
             const isOpen = expandedDreRow === row.key;
@@ -1235,13 +1304,14 @@ function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
             );
           })}
         </div>
-      </div>
+      </CollapsibleBlock>
 
       {/* Demonstrativo por Obra com Drill-Down */}
-      <div className="bg-white border border-slate-300 rounded-lg overflow-hidden shadow-xs">
-        <div className="px-3 py-1.5 bg-slate-100 border-b border-slate-300 text-xs font-black text-slate-900">
-          Demonstrativo por Obra (Clique na obra para Drill-Down)
-        </div>
+      <CollapsibleBlock
+        title="Demonstrativo por Obra (Clique na obra para Drill-Down)"
+        headerClassName="bg-slate-100"
+        bodyClassName="p-0"
+      >
         <div className="divide-y divide-slate-200">
           {summary.perProject.map(({ project, m, profitActual, profitProjected, marginProjected }) => {
             const isOpen = expandedProjectId === project.id;
@@ -1312,7 +1382,7 @@ function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
             );
           })}
         </div>
-      </div>
+      </CollapsibleBlock>
     </div>
   );
 }
@@ -1367,13 +1437,13 @@ function GestaoPrazosView({ projects, onOpenProjectTab }) {
       </div>
 
       {/* Lista Consolidada por Obra com Drill-Down por Etapa */}
-      <div className="bg-white border border-slate-300 rounded-lg overflow-hidden shadow-xs">
-        <div className="px-3 py-1.5 bg-[#041028] text-white flex items-center justify-between">
-          <h3 className="text-xs font-black flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-[#00A2C9]" />
-            Gestão de Prazos por Obra (Clique para Drill-Down por Etapa)
-          </h3>
-        </div>
+      <CollapsibleBlock
+        title="Gestão de Prazos por Obra (Clique para Drill-Down por Etapa)"
+        icon={Clock}
+        iconClassName="text-[#00A2C9]"
+        darkHeader
+        bodyClassName="p-0"
+      >
         <div className="divide-y divide-slate-200">
           {stats.list.map(({ project, m, daysRemaining }) => {
             const isOpen = expandedProjectId === project.id;
@@ -1547,7 +1617,7 @@ function GestaoPrazosView({ projects, onOpenProjectTab }) {
             );
           })}
         </div>
-      </div>
+      </CollapsibleBlock>
     </div>
   );
 }
@@ -1714,118 +1784,116 @@ function GestaoMaoDeObraView({
   return (
     <div className="space-y-2.5">
       {/* Formulários lado a lado: Débito (Simplificado) e Crédito */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 items-start">
         {/* Form 1: Lançar Pagamento / Medição (Débito) */}
-        <form onSubmit={handleAddDebit} className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
-          <h3 className="text-xs font-black text-rose-800 border-b border-slate-200 pb-1">
-            Lançar Pagamento / Medição (Débito)
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-            <input
-              type="date"
-              value={payDate}
-              onChange={(e) => setPayDate(e.target.value)}
-              className="text-xs border border-slate-300 rounded px-2 py-1"
-              required
-            />
-            <input
-              type="text"
-              list="lazertec-empreiteiros-list"
-              placeholder="Nome do Empreiteiro"
-              value={payContractor}
-              onChange={(e) => setPayContractor(e.target.value)}
-              className="text-xs font-bold border border-slate-300 rounded px-2 py-1"
-              required
-            />
-            <input
-              type="text"
-              placeholder="Descrição do pagamento"
-              value={payDesc}
-              onChange={(e) => setPayDesc(e.target.value)}
-              className="text-xs border border-slate-300 rounded px-2 py-1"
-            />
-            <input
-              type="number"
-              step="0.01"
-              placeholder="Valor R$"
-              value={payAmount}
-              onChange={(e) => setPayAmount(e.target.value)}
-              className="text-xs font-black border border-slate-300 rounded px-2 py-1"
-              required
-            />
-          </div>
-          <button
-            type="submit"
-            className="w-full bg-rose-700 hover:bg-rose-800 text-white text-xs font-black py-1.5 rounded"
-          >
-            + Registrar Pagamento (Débito)
-          </button>
-        </form>
+        <CollapsibleBlock title="Lançar Pagamento / Medição (Débito)" bodyClassName="p-2.5">
+          <form onSubmit={handleAddDebit} className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <input
+                type="date"
+                value={payDate}
+                onChange={(e) => setPayDate(e.target.value)}
+                className="text-xs border border-slate-300 rounded px-2 py-1"
+                required
+              />
+              <input
+                type="text"
+                list="lazertec-empreiteiros-list"
+                placeholder="Nome do Empreiteiro"
+                value={payContractor}
+                onChange={(e) => setPayContractor(e.target.value)}
+                className="text-xs font-bold border border-slate-300 rounded px-2 py-1"
+                required
+              />
+              <input
+                type="text"
+                placeholder="Descrição do pagamento"
+                value={payDesc}
+                onChange={(e) => setPayDesc(e.target.value)}
+                className="text-xs border border-slate-300 rounded px-2 py-1"
+              />
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Valor R$"
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+                className="text-xs font-black border border-slate-300 rounded px-2 py-1"
+                required
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full bg-rose-700 hover:bg-rose-800 text-white text-xs font-black py-1.5 rounded"
+            >
+              + Registrar Pagamento (Débito)
+            </button>
+          </form>
+        </CollapsibleBlock>
 
         {/* Form 2: Lançar Valor de Obra / Aditivo (Crédito) */}
-        <form onSubmit={handleAddCredit} className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
-          <h3 className="text-xs font-black text-[#0050A5] border-b border-slate-200 pb-1">
-            Lançar Valor de Obra / Aditivo (Crédito)
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-            <select
-              value={credProjectId}
-              onChange={(e) => setCredProjectId(e.target.value)}
-              className="text-xs font-bold border border-slate-300 rounded px-2 py-1 bg-white"
+        <CollapsibleBlock title="Lançar Valor de Obra / Aditivo (Crédito)" bodyClassName="p-2.5">
+          <form onSubmit={handleAddCredit} className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <select
+                value={credProjectId}
+                onChange={(e) => setCredProjectId(e.target.value)}
+                className="text-xs font-bold border border-slate-300 rounded px-2 py-1 bg-white"
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>{p.nickname}</option>
+                ))}
+              </select>
+              <select
+                value={credGroup}
+                onChange={(e) => setCredGroup(e.target.value)}
+                className="text-xs font-bold border border-slate-300 rounded px-2 py-1 bg-white"
+              >
+                {credProjectGroups.map((g) => (
+                  <option key={g} value={g}>{g}</option>
+                ))}
+              </select>
+              <input
+                type="date"
+                value={credDate}
+                onChange={(e) => setCredDate(e.target.value)}
+                className="text-xs border border-slate-300 rounded px-2 py-1"
+              />
+              <input
+                type="number"
+                step="0.01"
+                placeholder="Valor R$"
+                value={credAmount}
+                onChange={(e) => setCredAmount(e.target.value)}
+                className="text-xs font-black border border-slate-300 rounded px-2 py-1"
+                required
+              />
+              <input
+                type="text"
+                placeholder="Referência / Descrição do aditivo"
+                value={credRef}
+                onChange={(e) => setCredRef(e.target.value)}
+                className="sm:col-span-2 text-xs border border-slate-300 rounded px-2 py-1"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full bg-[#0050A5] hover:bg-[#003f82] text-white text-xs font-black py-1.5 rounded"
             >
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>{p.nickname}</option>
-              ))}
-            </select>
-            <select
-              value={credGroup}
-              onChange={(e) => setCredGroup(e.target.value)}
-              className="text-xs font-bold border border-slate-300 rounded px-2 py-1 bg-white"
-            >
-              {credProjectGroups.map((g) => (
-                <option key={g} value={g}>{g}</option>
-              ))}
-            </select>
-            <input
-              type="date"
-              value={credDate}
-              onChange={(e) => setCredDate(e.target.value)}
-              className="text-xs border border-slate-300 rounded px-2 py-1"
-            />
-            <input
-              type="number"
-              step="0.01"
-              placeholder="Valor R$"
-              value={credAmount}
-              onChange={(e) => setCredAmount(e.target.value)}
-              className="text-xs font-black border border-slate-300 rounded px-2 py-1"
-              required
-            />
-            <input
-              type="text"
-              placeholder="Referência / Descrição do aditivo"
-              value={credRef}
-              onChange={(e) => setCredRef(e.target.value)}
-              className="sm:col-span-2 text-xs border border-slate-300 rounded px-2 py-1"
-            />
-          </div>
-          <button
-            type="submit"
-            className="w-full bg-[#0050A5] hover:bg-[#003f82] text-white text-xs font-black py-1.5 rounded"
-          >
-            + Lançar Crédito / Aditivo
-          </button>
-        </form>
+              + Lançar Crédito / Aditivo
+            </button>
+          </form>
+        </CollapsibleBlock>
       </div>
 
       {/* Extrato Conta-Corrente Organizado por Empreiteiro (Maior Valor de Obra + Drill-Down por Data) */}
-      <div className="bg-white border border-slate-300 rounded-lg overflow-hidden shadow-xs">
-        <div className="px-3 py-1.5 bg-[#041028] text-white flex items-center justify-between">
-          <h3 className="text-xs font-black flex items-center gap-1.5">
-            <Wallet className="w-3.5 h-3.5 text-[#00A2C9]" />
-            Extrato Conta-Corrente por Empreiteiro (Ordenado por Maior Valor de Obra)
-          </h3>
-        </div>
+      <CollapsibleBlock
+        title="Extrato Conta-Corrente por Empreiteiro (Ordenado por Maior Valor de Obra)"
+        icon={Wallet}
+        iconClassName="text-[#00A2C9]"
+        darkHeader
+        bodyClassName="p-0"
+      >
         <div className="divide-y divide-slate-200">
           {contractorAccounts.length === 0 ? (
             <div className="text-center py-6 text-xs text-slate-500">Nenhum lançamento de mão de obra encontrado.</div>
@@ -1902,7 +1970,7 @@ function GestaoMaoDeObraView({
             })
           )}
         </div>
-      </div>
+      </CollapsibleBlock>
 
       <datalist id="lazertec-empreiteiros-list">
         {allContractorNames.map((n) => <option key={n} value={n} />)}
@@ -2007,19 +2075,17 @@ function OverviewPanel({ projects, onSelectProject, onRequestDeleteProject, onOp
       <KpiStrip metrics={portfolio} onOpenDrillDown={onOpenDrillDown} isOverview />
 
       {/* Faixa de Gráficos */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 items-start">
         {/* Gráfico 1: Barras Mensal — 12 Meses Móveis */}
-        <div className="bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs">
-          <div className="flex items-center justify-between gap-2 mb-1.5">
-            <h3 className="text-xs font-black text-slate-950 flex items-center gap-1.5">
-              <BarChart3 className="w-3.5 h-3.5 text-[#007B9E]" />
-              Mensal: Faturamento × Despesas
-            </h3>
+        <CollapsibleBlock
+          title="Mensal: Faturamento × Despesas"
+          icon={BarChart3}
+          rightContent={
             <span className="text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
               12 meses móveis
             </span>
-          </div>
-
+          }
+        >
           <div className="h-32 flex items-end justify-between gap-1 pt-2 px-0.5 overflow-x-auto">
             {monthlyData.list.map((d) => {
               const revH = d.revenue > 0 ? Math.max(4, (d.revenue / monthlyData.maxVal) * 100) : 0;
@@ -2048,21 +2114,21 @@ function OverviewPanel({ projects, onSelectProject, onRequestDeleteProject, onOp
             <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-[#007B9E]" /> Faturamento (Recebimentos)</span>
             <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-xs bg-rose-600" /> Despesas Realizadas</span>
           </div>
-        </div>
+        </CollapsibleBlock>
 
         {/* Gráfico 2: Comparativo Financeiro por Obra (%) */}
-        <div className="bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs">
-          <div className="flex items-center justify-between mb-1.5">
-            <h3 className="text-xs font-black text-slate-950 flex items-center gap-1.5">
-              <TrendingUp className="w-3.5 h-3.5 text-[#0050A5]" />
-              Comparativo Financeiro por Obra (%)
-            </h3>
+        <CollapsibleBlock
+          title="Comparativo Financeiro por Obra (%)"
+          icon={TrendingUp}
+          iconClassName="text-[#0050A5]"
+          rightContent={
             <div className="flex items-center gap-2 text-[9px] font-bold text-slate-600">
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-xs bg-[#0050A5]" /> Venda</span>
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-xs bg-emerald-600" /> Rec %</span>
               <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-xs bg-rose-600" /> Cust %</span>
             </div>
-          </div>
+          }
+        >
           <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
             {projects.map((p) => {
               const m = calcProjectMetrics(p);
@@ -2097,7 +2163,7 @@ function OverviewPanel({ projects, onSelectProject, onRequestDeleteProject, onOp
             <span>{Math.round(maxCompPct / 2)}%</span>
             <span>{maxCompPct}%</span>
           </div>
-        </div>
+        </CollapsibleBlock>
       </div>
 
       {/* Cards de Resumo das Obras */}
@@ -2245,12 +2311,13 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown, on
     <div className="space-y-2">
       <KpiStrip metrics={m} onOpenDrillDown={onOpenDrillDown} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 items-start">
         {/* Coluna 1: Andamento da Obra (Ultra-Compacto) e Checklists */}
-        <div className="bg-white border border-slate-300 rounded-lg p-2 space-y-1.5 shadow-xs">
-          <div className="flex items-center justify-between gap-1 border-b border-slate-200 pb-1">
-            <span className="text-xs font-black text-slate-950">Andamento da Obra</span>
-            <div className="flex items-center gap-1.5">
+        <CollapsibleBlock
+          title="Andamento da Obra"
+          bodyClassName="p-2 space-y-1.5"
+          rightContent={
+            <>
               {project.attachments?.projects && (
                 <button
                   type="button"
@@ -2279,9 +2346,9 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown, on
                 {showAddLog ? <X className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
                 {showAddLog ? 'Fechar' : 'Atualizar'}
               </button>
-            </div>
-          </div>
-
+            </>
+          }
+        >
           <div className="flex items-center gap-1.5">
             <span className="text-[10px] font-bold text-slate-600 shrink-0">Etapa:</span>
             <select
@@ -2426,16 +2493,18 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown, on
               <div className="h-full bg-[#007B9E]" style={{ width: `${m.pctChecklist}%` }} />
             </div>
           </div>
-        </div>
+        </CollapsibleBlock>
 
         {/* Coluna 2: Mão de Obra por Grupo */}
-        <div className="bg-white border border-slate-300 rounded-lg p-2 space-y-1.5 shadow-xs">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-1">
-            <span className="text-xs font-black text-slate-950">Mão de Obra ({groups.length} grupos)</span>
+        <CollapsibleBlock
+          title={`Mão de Obra (${groups.length} grupos)`}
+          bodyClassName="p-2"
+          rightContent={
             <button type="button" onClick={() => onNavigateTab('mdo')} className="text-[10px] font-bold text-[#0050A5] hover:underline">
               Gerenciar →
             </button>
-          </div>
+          }
+        >
           <div className="space-y-1 max-h-44 overflow-y-auto pr-1">
             {groups.map((g) => {
               const b = calcContractorBudget(project, g);
@@ -2457,16 +2526,18 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown, on
               );
             })}
           </div>
-        </div>
+        </CollapsibleBlock>
 
         {/* Coluna 3: Previsões, Materiais e Suprimentos */}
-        <div className="bg-white border border-slate-300 rounded-lg p-2 space-y-1.5 shadow-xs">
-          <div className="flex items-center justify-between border-b border-slate-200 pb-1">
-            <span className="text-xs font-black text-slate-950">Previsão & Suprimentos</span>
+        <CollapsibleBlock
+          title="Previsão & Suprimentos"
+          bodyClassName="p-2 space-y-1.5"
+          rightContent={
             <button type="button" onClick={() => onNavigateTab('materiais')} className="text-[10px] font-bold text-[#0050A5] hover:underline">
               Materiais →
             </button>
-          </div>
+          }
+        >
           <div className="grid grid-cols-3 gap-1 text-center bg-amber-50 border border-amber-300 rounded-lg p-1.5 leading-tight">
             <div>
               <div className="text-[9px] font-bold text-slate-600">Prev. Material</div>
@@ -2493,7 +2564,7 @@ function TabOnePage({ project, updateProject, onNavigateTab, onOpenDrillDown, on
                 </div>
               ))}
           </div>
-        </div>
+        </CollapsibleBlock>
       </div>
     </div>
   );
@@ -2540,12 +2611,11 @@ function PrazoAcordadoCard({ project, updateProject, compact = false }) {
   };
 
   return (
-    <div className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-1">
-        <h3 className="text-xs font-black text-slate-950 flex items-center gap-1.5">
-          <Clock className="w-3.5 h-3.5 text-[#007B9E]" />
-          Prazo Acordado
-        </h3>
+    <CollapsibleBlock
+      title="Prazo Acordado"
+      icon={Clock}
+      bodyClassName="p-2.5 space-y-2"
+      rightContent={
         <div className="inline-flex rounded-lg border border-slate-300 overflow-hidden bg-slate-100 text-[10px] font-black">
           <button
             type="button"
@@ -2566,8 +2636,8 @@ function PrazoAcordadoCard({ project, updateProject, compact = false }) {
             Dias Úteis
           </button>
         </div>
-      </div>
-
+      }
+    >
       <div className={`grid gap-1.5 ${compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-4'}`}>
         <div>
           <label className="text-[10px] font-bold text-slate-600">Data de Início</label>
@@ -2630,7 +2700,7 @@ function PrazoAcordadoCard({ project, updateProject, compact = false }) {
           </div>
         )}
       </div>
-    </div>
+    </CollapsibleBlock>
   );
 }
 
@@ -2639,11 +2709,8 @@ function PrazoAcordadoCard({ project, updateProject, compact = false }) {
 // ============================================================================
 function TabDadosCadastrais({ project, updateProject }) {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-      <div className="lg:col-span-2 bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
-        <h3 className="text-xs font-black text-slate-950 border-b border-slate-200 pb-1">
-          Dados Acordados na Venda
-        </h3>
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 items-start">
+      <CollapsibleBlock title="Dados Acordados na Venda" icon={FileText} className="lg:col-span-2" bodyClassName="p-2.5">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
           <div>
             <label className="text-[10px] font-bold text-slate-600">Apelido da Obra</label>
@@ -2727,7 +2794,7 @@ function TabDadosCadastrais({ project, updateProject }) {
             />
           </div>
         </div>
-      </div>
+      </CollapsibleBlock>
 
       <PrazoAcordadoCard project={project} updateProject={updateProject} compact />
     </div>
@@ -2783,10 +2850,7 @@ function TabVenda({ project, updateProject, onAttachFile, onPreviewAttachment })
   return (
     <div className="space-y-2">
       {/* Bloco 1: Valores da Venda & Impostos */}
-      <div className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
-        <h3 className="text-xs font-black text-slate-950 border-b border-slate-200 pb-1">
-          Valores da Venda & Impostos
-        </h3>
+      <CollapsibleBlock title="Valores da Venda & Impostos" icon={DollarSign} bodyClassName="p-2.5">
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           <div>
             <label className="text-[10px] font-bold text-slate-600">Valor Base Contrato (R$)</label>
@@ -2821,18 +2885,15 @@ function TabVenda({ project, updateProject, onAttachFile, onPreviewAttachment })
             <div className="text-xs font-black text-amber-950">{formatBRL(m.balanceToReceive)}</div>
           </div>
         </div>
-      </div>
+      </CollapsibleBlock>
 
       {/* Bloco 2: Prazo Acordado */}
       <PrazoAcordadoCard project={project} updateProject={updateProject} />
 
       {/* Bloco 3: Aditivos/Deduções e Recebimentos lado a lado */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 items-start">
         {/* Aditivos & Deduções da Venda */}
-        <div className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
-          <h3 className="text-xs font-black text-slate-950 border-b border-slate-200 pb-1">
-            Aditivos & Deduções da Venda ({formatBRL(m.saleAdditives)})
-          </h3>
+        <CollapsibleBlock title={`Aditivos & Deduções da Venda (${formatBRL(m.saleAdditives)})`} bodyClassName="p-2.5 space-y-2">
           <form onSubmit={handleAddSaleAdditive} className="grid grid-cols-1 sm:grid-cols-12 gap-1">
             <input type="date" value={addDate} onChange={(e) => setAddDate(e.target.value)} className="sm:col-span-3 text-xs border border-slate-300 rounded px-1.5 py-1" />
             <select value={addType} onChange={(e) => setAddType(e.target.value)} className="sm:col-span-2 text-xs font-bold border border-slate-300 rounded px-1 py-1 bg-white">
@@ -2869,13 +2930,10 @@ function TabVenda({ project, updateProject, onAttachFile, onPreviewAttachment })
               ))
             )}
           </div>
-        </div>
+        </CollapsibleBlock>
 
         {/* Recebimentos do Cliente */}
-        <div className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
-          <h3 className="text-xs font-black text-slate-950 border-b border-slate-200 pb-1">
-            Recebimentos do Cliente ({formatBRL(m.received)})
-          </h3>
+        <CollapsibleBlock title={`Recebimentos do Cliente (${formatBRL(m.received)})`} bodyClassName="p-2.5 space-y-2">
           <form onSubmit={handleAddReceipt} className="grid grid-cols-1 sm:grid-cols-12 gap-1">
             <input type="date" value={recDate} onChange={(e) => setRecDate(e.target.value)} className="sm:col-span-3 text-xs border border-slate-300 rounded px-1.5 py-1" />
             <input type="text" placeholder="Descrição / Parcela" value={recDesc} onChange={(e) => setRecDesc(e.target.value)} className="sm:col-span-5 text-xs border border-slate-300 rounded px-1.5 py-1" />
@@ -2906,15 +2964,15 @@ function TabVenda({ project, updateProject, onAttachFile, onPreviewAttachment })
               ))
             )}
           </div>
-        </div>
+        </CollapsibleBlock>
       </div>
 
       {/* Bloco Final: Anexos Acordados (Contrato, Orçamento e Projetos) */}
-      <div className="bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs">
-        <h3 className="text-xs font-black text-slate-950 border-b border-slate-200 pb-1 mb-2 flex items-center gap-1.5">
-          <Paperclip className="w-3.5 h-3.5 text-[#007B9E]" />
-          Anexos Acordados (Contrato, Orçamento e Projetos)
-        </h3>
+      <CollapsibleBlock
+        title="Anexos Acordados (Contrato, Orçamento e Projetos)"
+        icon={Paperclip}
+        bodyClassName="p-2.5"
+      >
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           {[
             { key: 'contract', label: 'Contrato Assinado' },
@@ -2979,7 +3037,7 @@ function TabVenda({ project, updateProject, onAttachFile, onPreviewAttachment })
             );
           })}
         </div>
-      </div>
+      </CollapsibleBlock>
     </div>
   );
 }
@@ -3043,61 +3101,62 @@ function TabMaoDeObra({ project, updateProject, allContractorNames, onOpenGestao
   return (
     <div className="space-y-2.5">
       {/* Cabeçalho e Atalho para Gestão de Mão de Obra */}
-      <div className="bg-white border border-slate-300 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
-        <div>
-          <h3 className="text-xs font-black text-slate-950">Grupos de Mão de Obra ({groups.length})</h3>
-          <div className="text-[10.5px] text-slate-600">
-            Configure os grupos, empreiteiros, datas de início/fim e orçamentos desta obra.
-          </div>
+      <CollapsibleBlock
+        title={`Grupos de Mão de Obra (${groups.length}) — Novo Grupo`}
+        icon={Wrench}
+        bodyClassName="p-2.5 space-y-2"
+        rightContent={
+          <button
+            type="button"
+            onClick={onOpenGestaoMdo}
+            className="text-[10.5px] font-black bg-[#0050A5] hover:bg-[#003f82] text-white px-2.5 py-1 rounded-lg flex items-center gap-1"
+          >
+            <Wallet className="w-3 h-3" /> Conta-Corrente
+          </button>
+        }
+      >
+        <div className="text-[10.5px] text-slate-600">
+          Configure os grupos, empreiteiros, datas de início/fim e orçamentos desta obra.
         </div>
-        <button
-          type="button"
-          onClick={onOpenGestaoMdo}
-          className="text-[11px] font-black bg-[#0050A5] hover:bg-[#003f82] text-white px-2.5 py-1.5 rounded-lg flex items-center gap-1"
-        >
-          <Wallet className="w-3.5 h-3.5" /> Lançar Pagamento (Conta-Corrente)
-        </button>
-      </div>
-
-      {/* Formulário Adicionar Novo Grupo */}
-      <form onSubmit={handleAddGroup} className="bg-white border border-slate-300 rounded-lg p-2 grid grid-cols-1 sm:grid-cols-12 gap-1.5 shadow-xs">
-        <input
-          type="text"
-          placeholder="Novo grupo (ex: Escavação, Automação)"
-          value={newGroupName}
-          onChange={(e) => setNewGroupName(e.target.value)}
-          className="sm:col-span-3 text-xs border border-slate-300 rounded px-2 py-1 font-bold"
-          required
-        />
-        <input
-          type="text"
-          list="lazertec-empreiteiros-list"
-          placeholder="Nome do empreiteiro"
-          value={newGroupContractor}
-          onChange={(e) => setNewGroupContractor(e.target.value)}
-          className="sm:col-span-3 text-xs border border-slate-300 rounded px-2 py-1"
-        />
-        <input
-          type="date"
-          title="Data Início"
-          value={newGroupStart}
-          onChange={(e) => setNewGroupStart(e.target.value)}
-          className="sm:col-span-2 text-xs border border-slate-300 rounded px-1.5 py-1"
-        />
-        <input
-          type="date"
-          title="Data Fim"
-          value={newGroupEnd}
-          onChange={(e) => setNewGroupEnd(e.target.value)}
-          className="sm:col-span-2 text-xs border border-slate-300 rounded px-1.5 py-1"
-        />
-        <button type="submit" className="sm:col-span-2 bg-[#007B9E] hover:bg-[#006482] text-white text-xs font-black rounded py-1">
-          + Novo Grupo
-        </button>
-      </form>
+        <form onSubmit={handleAddGroup} className="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
+          <input
+            type="text"
+            placeholder="Novo grupo (ex: Escavação, Automação)"
+            value={newGroupName}
+            onChange={(e) => setNewGroupName(e.target.value)}
+            className="sm:col-span-3 text-xs border border-slate-300 rounded px-2 py-1 font-bold"
+            required
+          />
+          <input
+            type="text"
+            list="lazertec-empreiteiros-list"
+            placeholder="Nome do empreiteiro"
+            value={newGroupContractor}
+            onChange={(e) => setNewGroupContractor(e.target.value)}
+            className="sm:col-span-3 text-xs border border-slate-300 rounded px-2 py-1"
+          />
+          <input
+            type="date"
+            title="Data Início"
+            value={newGroupStart}
+            onChange={(e) => setNewGroupStart(e.target.value)}
+            className="sm:col-span-2 text-xs border border-slate-300 rounded px-1.5 py-1"
+          />
+          <input
+            type="date"
+            title="Data Fim"
+            value={newGroupEnd}
+            onChange={(e) => setNewGroupEnd(e.target.value)}
+            className="sm:col-span-2 text-xs border border-slate-300 rounded px-1.5 py-1"
+          />
+          <button type="submit" className="sm:col-span-2 bg-[#007B9E] hover:bg-[#006482] text-white text-xs font-black rounded py-1">
+            + Novo Grupo
+          </button>
+        </form>
+      </CollapsibleBlock>
 
       {/* Cards dos Grupos */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2 items-start">
         {groups.map((group) => {
           const b = calcContractorBudget(project, group);
           const contractorName = project.laborContractors?.[group] || '';
@@ -3108,10 +3167,18 @@ function TabMaoDeObra({ project, updateProject, allContractorNames, onOpenGestao
           const groupPayments = (project.laborPayments || []).filter((lp) => lp.group === group);
 
           return (
-            <div key={group} className="bg-white border border-slate-300 rounded-lg p-2.5 space-y-2 shadow-xs">
+            <CollapsibleBlock
+              key={group}
+              title={`${group}${contractorName ? ` • ${contractorName}` : ''}`}
+              bodyClassName="p-2.5 space-y-2"
+              rightContent={
+                <span className="text-[10px] font-black text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                  Saldo {formatCompactBRL(b.balance)}
+                </span>
+              }
+            >
               <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-1.5">
                 <div className="min-w-0 flex-1 space-y-1">
-                  <h4 className="text-xs font-black text-slate-950 truncate">{group}</h4>
                   <div className="flex items-center gap-1">
                     <User className="w-3 h-3 text-[#007B9E] shrink-0" />
                     <input
@@ -3241,7 +3308,7 @@ function TabMaoDeObra({ project, updateProject, allContractorNames, onOpenGestao
                   ))}
                 </div>
               )}
-            </div>
+            </CollapsibleBlock>
           );
         })}
       </div>
@@ -3373,6 +3440,107 @@ function TabSupplyItems({ project, updateProject, field, title }) {
 // ============================================================================
 // AUXILIARES DE IA (TRANSCRIÇÃO DE ÁUDIO) E GERAÇÃO DE PDF PARA COTAÇÃO
 // ============================================================================
+function parseMaterialsLocally(rawText) {
+  if (!rawText || !rawText.trim()) return [];
+
+  const numberWords = {
+    um: '1', uma: '1', dois: '2', duas: '2', tres: '3', três: '3',
+    quatro: '4', cinco: '5', seis: '6', sete: '7', oito: '8', nove: '9',
+    dez: '10', onze: '11', doze: '12', treze: '13', quatorze: '14',
+    quinze: '15', vinte: '20', trinta: '30', quarenta: '40', cinquenta: '50',
+    sessenta: '60', setenta: '70', oitenta: '80', noventa: '90', cem: '100',
+    meio: '0,5', meia: '0,5'
+  };
+
+  let normalized = rawText
+    .replace(/\r?\n/g, ', ')
+    .replace(/[;•]/g, ', ')
+    .replace(/\b(preciso de|manda|mandar|pedir|solicito|favor enviar|enviar|quero|trazer|coloca|mais)\b/gi, ', ');
+
+  Object.entries(numberWords).forEach(([word, digit]) => {
+    const rx = new RegExp(`\\b${word}\\b(?=\\s+(?:sacos?|metros?|m3|m2|m³|m²|barras?|caixas?|latas?|gal[aã]o|gal[oõ]es|baldes?|rolos?|tubos?|varas?|quilos?|kg|toneladas?|milheiros?|unidades?|un|pacotes?|pe[çc]as?|litros?|chapas?|folhas?|caminh[oõ]es|ca[çc]ambas?|de\\s))`, 'gi');
+    normalized = normalized.replace(rx, digit);
+  });
+
+  // Quebra " e 15 barras" ou " e 2 caixas" em novos itens
+  normalized = normalized.replace(/\s+e\s+(?=\d)/gi, ', ');
+
+  const chunks = normalized
+    .split(/,|\.+(?=\s|$)/)
+    .map((c) => c.trim())
+    .filter((c) => c.length > 1);
+
+  const unitMap = {
+    saco: 'sacos', sacos: 'sacos',
+    metro: 'm', metros: 'm', m: 'm',
+    m2: 'm²', 'm²': 'm²', 'metro quadrado': 'm²', 'metros quadrados': 'm²',
+    m3: 'm³', 'm³': 'm³', 'metro cúbico': 'm³', 'metros cúbicos': 'm³', 'metro cubico': 'm³', 'metros cubicos': 'm³',
+    barra: 'barras', barras: 'barras',
+    caixa: 'caixas', caixas: 'caixas', cx: 'caixas',
+    lata: 'latas', latas: 'latas',
+    galao: 'galões', galão: 'galões', galoes: 'galões', galões: 'galões',
+    balde: 'baldes', baldes: 'baldes',
+    rolo: 'rolos', rolos: 'rolos',
+    tubo: 'tubos', tubos: 'tubos',
+    vara: 'varas', varas: 'varas',
+    quilo: 'kg', quilos: 'kg', kg: 'kg',
+    tonelada: 't', toneladas: 't',
+    milheiro: 'milheiros', milheiros: 'milheiros',
+    unidade: 'un', unidades: 'un', un: 'un', und: 'un',
+    pacote: 'pacotes', pacotes: 'pacotes', pct: 'pacotes',
+    peca: 'pç', peça: 'pç', pecas: 'pç', peças: 'pç',
+    litro: 'L', litros: 'L', l: 'L',
+    chapa: 'chapas', chapas: 'chapas',
+    folha: 'folhas', folhas: 'folhas',
+    caminhao: 'caminhão', caminhão: 'caminhão',
+    cacamba: 'caçamba', caçamba: 'caçamba'
+  };
+
+  const unitPattern = Object.keys(unitMap)
+    .sort((a, b) => b.length - a.length)
+    .map((u) => u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('|');
+
+  const rxFull = new RegExp(`^(\\d+(?:[.,]\\d+)?)\\s*(${unitPattern})\\b\\s*(?:de\\s+|da\\s+|do\\s+)?(.+)$`, 'i');
+  const rxQtyOnly = /^(\d+(?:[.,]\d+)?)\s+(?:de\s+)?(.+)$/i;
+
+  const parsed = [];
+  chunks.forEach((chunk, idx) => {
+    const cleanChunk = chunk.replace(/^(e|com|para|pra)\s+/i, '').trim();
+    if (!cleanChunk) return;
+
+    let quantity = '1';
+    let unit = 'un';
+    let item = cleanChunk;
+
+    const mFull = cleanChunk.match(rxFull);
+    if (mFull) {
+      quantity = mFull[1];
+      unit = unitMap[mFull[2].toLowerCase()] || mFull[2].toLowerCase();
+      item = mFull[3].trim();
+    } else {
+      const mQty = cleanChunk.match(rxQtyOnly);
+      if (mQty) {
+        quantity = mQty[1];
+        item = mQty[2].trim();
+      }
+    }
+
+    if (item && item.length >= 2) {
+      const capitalized = item.charAt(0).toUpperCase() + item.slice(1);
+      parsed.push({
+        id: `req-it-${Date.now()}-${idx}`,
+        quantity,
+        unit,
+        item: capitalized,
+        notes: ''
+      });
+    }
+  });
+
+  return parsed;
+}
+
 async function blobToBase64Data(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -3406,8 +3574,8 @@ async function fetchGeminiWithBackoff(url, payload, retries = 3) {
   throw new Error('Não foi possível processar a solicitação.');
 }
 
-async function transcribeAndExtractMaterials({ audioBase64, audioMimeType, manualText }) {
-  const apiKey = '';
+async function transcribeAndExtractMaterials({ audioBase64, audioMimeType, manualText, customApiKey }) {
+  const apiKey = (customApiKey || DEFAULT_GEMINI_API_KEY || '').trim();
   const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
 
   const systemPrompt =
@@ -3622,7 +3790,13 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
   const [notes, setNotes] = useState('');
   const [items, setItems] = useState([]);
 
-  // Estado de gravação/áudio
+  // Estado de ditado ao vivo (Web Speech API - funciona grátis no celular sem chave)
+  const [isDictating, setIsDictating] = useState(false);
+  const [interimSpeech, setInterimSpeech] = useState('');
+  const speechRecRef = React.useRef(null);
+  const latestTranscriptRef = React.useRef('');
+
+  // Estado de gravação/áudio (MediaRecorder / Upload WhatsApp)
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [audioUrl, setAudioUrl] = useState('');
@@ -3630,6 +3804,16 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
   const [isProcessing, setIsProcessing] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+
+  // Chave opcional do Gemini para transcrever arquivos .ogg/.mp3 quando publicado na Vercel
+  const [showAiKeyBox, setShowAiKeyBox] = useState(false);
+  const [geminiApiKey, setGeminiApiKey] = useState(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEYS.GEMINI_KEY) || DEFAULT_GEMINI_API_KEY || '';
+    } catch {
+      return DEFAULT_GEMINI_API_KEY || '';
+    }
+  });
 
   const mediaRecorderRef = React.useRef(null);
   const chunksRef = React.useRef([]);
@@ -3642,13 +3826,33 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
   const [newItemNote, setNewItemNote] = useState('');
 
   useEffect(() => {
+    latestTranscriptRef.current = transcription;
+  }, [transcription]);
+
+  useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         mediaRecorderRef.current.stop();
       }
+      if (speechRecRef.current) {
+        try {
+          speechRecRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
     };
   }, []);
+
+  const handleSaveGeminiKey = (val) => {
+    setGeminiApiKey(val);
+    try {
+      localStorage.setItem(STORAGE_KEYS.GEMINI_KEY, val.trim());
+    } catch {
+      // ignore
+    }
+  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -3657,6 +3861,7 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
     setUrgency('Normal');
     setDeliveryAddress(defaultAddress);
     setTranscription('');
+    setInterimSpeech('');
     setNotes('');
     setItems([]);
     setAudioUrl('');
@@ -3665,15 +3870,140 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
     setErrorMsg('');
   };
 
+  const extractTableFromTextWithFallback = async (textToParse) => {
+    const clean = String(textToParse || '').trim();
+    if (!clean) return;
+    setIsProcessing(true);
+    setErrorMsg('');
+    setStatusMsg('Organizando pedido em tabela de materiais...');
+    try {
+      const extracted = await transcribeAndExtractMaterials({
+        manualText: clean,
+        customApiKey: geminiApiKey
+      });
+      if (extracted.requester && !requester) setRequester(extracted.requester);
+      if (extracted.urgency) setUrgency(extracted.urgency);
+      if (extracted.notes && !notes) setNotes(extracted.notes);
+      if (extracted.items.length > 0) {
+        setItems((prev) => [...prev, ...extracted.items]);
+        setStatusMsg(`${extracted.items.length} item(ns) extraído(s) com IA para a tabela!`);
+      } else {
+        const localItems = parseMaterialsLocally(clean);
+        setItems((prev) => [...prev, ...localItems]);
+        setStatusMsg(`${localItems.length} item(ns) organizado(s) na tabela.`);
+      }
+    } catch {
+      // Fallback automático local (funciona na Vercel e offline sem precisar de API Key)
+      const localItems = parseMaterialsLocally(clean);
+      if (localItems.length > 0) {
+        setItems((prev) => [...prev, ...localItems]);
+        setStatusMsg(`${localItems.length} item(ns) identificado(s) e lançado(s) na tabela!`);
+      } else {
+        setErrorMsg('Não foram identificados itens automaticamente no texto. Separe os materiais por vírgula ou adicione manualmente na tabela.');
+        setStatusMsg('');
+      }
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  // MODO 1: Ditado ao Vivo pelo Microfone (Web Speech API - PT-BR - funciona grátis no celular)
+  const handleStartDictation = () => {
+    setErrorMsg('');
+    setStatusMsg('');
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      // Se o navegador não tiver Web Speech API, cai automaticamente para a gravação de áudio
+      handleStartRecording();
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRec();
+      recognition.lang = 'pt-BR';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      recognition.onstart = () => {
+        setIsDictating(true);
+        setInterimSpeech('');
+        setStatusMsg('Ouvindo... Fale os materiais e quantidades (ex: "20 sacos de cimento, 3 metros de areia").');
+      };
+
+      recognition.onresult = (event) => {
+        let finalAdded = '';
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const piece = event.results[i][0]?.transcript || '';
+          if (event.results[i].isFinal) {
+            finalAdded += `${piece} `;
+          } else {
+            interim += piece;
+          }
+        }
+        setInterimSpeech(interim);
+        if (finalAdded.trim()) {
+          setTranscription((prev) => {
+            const next = prev ? `${prev.trim()}, ${finalAdded.trim()}` : finalAdded.trim();
+            latestTranscriptRef.current = next;
+            return next;
+          });
+        }
+      };
+
+      recognition.onerror = (event) => {
+        setIsDictating(false);
+        setInterimSpeech('');
+        if (event.error === 'not-allowed') {
+          setErrorMsg('Permissão de microfone negada. Libere o microfone nas configurações do navegador no celular.');
+        } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+          setErrorMsg(`Erro no microfone (${event.error}). Você pode enviar um áudio gravado ou digitar o pedido.`);
+        }
+      };
+
+      recognition.onend = () => {
+        setIsDictating(false);
+        setInterimSpeech('');
+      };
+
+      speechRecRef.current = recognition;
+      recognition.start();
+    } catch (err) {
+      setErrorMsg(`Não foi possível iniciar o microfone (${err.message}).`);
+    }
+  };
+
+  const handleStopDictation = () => {
+    if (speechRecRef.current) {
+      try {
+        speechRecRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+    setIsDictating(false);
+    const fullText = [latestTranscriptRef.current, interimSpeech].filter(Boolean).join(' ').trim();
+    if (interimSpeech.trim()) {
+      setTranscription(fullText);
+      latestTranscriptRef.current = fullText;
+    }
+    setInterimSpeech('');
+    if (fullText) {
+      extractTableFromTextWithFallback(fullText);
+    }
+  };
+
+  // MODO 2: Processar arquivo de áudio gravado ou enviado do WhatsApp
   const processAudioBlob = async (blob, mimeType) => {
     setIsProcessing(true);
     setErrorMsg('');
-    setStatusMsg('Transcrevendo áudio e montando a tabela de materiais...');
+    setStatusMsg('Transcrevendo arquivo de áudio e montando a tabela...');
     try {
       const base64 = await blobToBase64Data(blob);
       const extracted = await transcribeAndExtractMaterials({
         audioBase64: base64,
-        audioMimeType: mimeType || blob.type || 'audio/webm'
+        audioMimeType: mimeType || blob.type || 'audio/webm',
+        customApiKey: geminiApiKey
       });
       setTranscription(extracted.transcription);
       if (extracted.requester && !requester) setRequester(extracted.requester);
@@ -3682,7 +4012,10 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
       setItems((prev) => [...prev, ...extracted.items]);
       setStatusMsg(`Áudio transcrito! ${extracted.items.length} item(ns) identificado(s) na tabela.`);
     } catch (err) {
-      setErrorMsg(`Não foi possível transcrever automaticamente (${err.message}). Você pode digitar o texto abaixo e clicar em "Extrair Tabela" ou adicionar itens manualmente.`);
+      setErrorMsg(
+        `Para transcrever arquivos de áudio (.ogg/.mp3) na Vercel é necessária uma chave gratuita da IA (clique em "Chave IA" ao lado) OU use o botão vermelho "Ditar Pedido por Voz" que funciona grátis direto no celular. (${err.message})`
+      );
+      setShowAiKeyBox(true);
       setStatusMsg('');
     } finally {
       setIsProcessing(false);
@@ -3693,7 +4026,7 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
     setErrorMsg('');
     setStatusMsg('');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setErrorMsg('Gravação de microfone não suportada neste navegador. Use o botão "Enviar Áudio" ou digite o pedido.');
+      setErrorMsg('Gravação de microfone não suportada neste navegador. Use "Enviar Áudio" ou digite o pedido.');
       return;
     }
     try {
@@ -3749,24 +4082,8 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
     e.target.value = '';
   };
 
-  const handleExtractFromText = async () => {
-    if (!transcription.trim()) return;
-    setIsProcessing(true);
-    setErrorMsg('');
-    setStatusMsg('Organizando texto em tabela de materiais...');
-    try {
-      const extracted = await transcribeAndExtractMaterials({ manualText: transcription.trim() });
-      if (extracted.requester && !requester) setRequester(extracted.requester);
-      if (extracted.urgency) setUrgency(extracted.urgency);
-      if (extracted.notes && !notes) setNotes(extracted.notes);
-      setItems((prev) => [...prev, ...extracted.items]);
-      setStatusMsg(`${extracted.items.length} item(ns) extraído(s) para a tabela.`);
-    } catch (err) {
-      setErrorMsg(`Falha ao extrair via IA (${err.message}). Adicione os itens manualmente na tabela abaixo.`);
-      setStatusMsg('');
-    } finally {
-      setIsProcessing(false);
-    }
+  const handleExtractFromText = () => {
+    extractTableFromTextWithFallback(transcription);
   };
 
   const handleAddManualItem = (e) => {
@@ -3897,36 +4214,77 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
   return (
     <div className="space-y-2.5">
       {/* Bloco 1: Gravação / Envio de Áudio do Pedreiro */}
-      <div className="bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
-          <div>
-            <h3 className="text-xs font-black text-slate-950 flex items-center gap-1.5">
-              <Mic className="w-4 h-4 text-[#007B9E]" />
-              Solicitação de Material por Áudio (Pedreiro → Tabela → PDF)
-            </h3>
-            <p className="text-[10.5px] text-slate-600">
-              Grave o pedido falando os materiais e quantidades ou envie um áudio do WhatsApp para gerar a tabela de cotação.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={resetForm}
-            className="text-[10.5px] font-bold px-2 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100"
-          >
-            + Nova Solicitação
-          </button>
-        </div>
-
-        {/* Botões grandes de gravação e upload (otimizados para celular na obra) */}
-        <div className="flex flex-wrap items-center gap-2">
-          {!isRecording ? (
+      <CollapsibleBlock
+        title="Solicitação de Material por Áudio (Pedreiro → Tabela → PDF)"
+        icon={Mic}
+        bodyClassName="p-2.5 space-y-2"
+        rightContent={
+          <>
             <button
               type="button"
-              onClick={handleStartRecording}
+              onClick={() => setShowAiKeyBox((v) => !v)}
+              className="text-[10px] font-bold px-2 py-0.5 rounded border border-slate-300 text-slate-700 hover:bg-slate-100"
+              title="Configurar chave gratuita do Google Gemini para transcrever arquivos de áudio na Vercel"
+            >
+              {geminiApiKey ? '✓ Chave IA' : 'Chave IA (Opcional)'}
+            </button>
+            <button
+              type="button"
+              onClick={resetForm}
+              className="text-[10px] font-bold px-2 py-0.5 rounded border border-slate-300 text-slate-700 hover:bg-slate-100"
+            >
+              + Nova
+            </button>
+          </>
+        }
+      >
+        <p className="text-[10.5px] text-slate-600">
+          Toque em <strong>Ditar Pedido por Voz</strong> no celular para transcrever na hora em tabela, ou envie um áudio do WhatsApp.
+        </p>
+
+        {showAiKeyBox && (
+          <div className="bg-slate-50 border border-slate-300 rounded-lg p-2 space-y-1">
+            <div className="text-[10px] font-black text-slate-800">
+              Chave API Google Gemini (opcional — apenas para enviar arquivos .ogg/.mp3 do WhatsApp na Vercel)
+            </div>
+            <div className="flex gap-1.5">
+              <input
+                type="password"
+                placeholder="Cole sua chave AIzaSy... (salva neste celular)"
+                value={geminiApiKey}
+                onChange={(e) => handleSaveGeminiKey(e.target.value)}
+                className="flex-1 text-xs border border-slate-300 rounded px-2 py-1 bg-white text-slate-950"
+              />
+              <button
+                type="button"
+                onClick={() => setShowAiKeyBox(false)}
+                className="text-xs font-black bg-[#0050A5] text-white px-3 py-1 rounded"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Botões grandes de ditado ao vivo e upload (otimizados para celular na obra) */}
+        <div className="flex flex-wrap items-center gap-2">
+          {!isDictating && !isRecording ? (
+            <button
+              type="button"
+              onClick={handleStartDictation}
               disabled={isProcessing}
               className="flex-1 sm:flex-none bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-black px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 shadow-sm cursor-pointer"
             >
-              <Mic className="w-4 h-4" /> Gravar Áudio do Pedido
+              <Mic className="w-4 h-4" /> Ditar Pedido por Voz (Ao Vivo)
+            </button>
+          ) : isDictating ? (
+            <button
+              type="button"
+              onClick={handleStopDictation}
+              className="flex-1 sm:flex-none bg-slate-900 hover:bg-slate-800 text-white text-xs font-black px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 shadow-sm animate-pulse cursor-pointer"
+            >
+              <Square className="w-4 h-4 fill-rose-500 text-rose-500" />
+              Parar e Montar Tabela
             </button>
           ) : (
             <button
@@ -3946,7 +4304,7 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
               accept="audio/*,.ogg,.opus,.m4a,.mp3,.wav,.webm"
               className="hidden"
               onChange={handleUploadAudio}
-              disabled={isProcessing || isRecording}
+              disabled={isProcessing || isRecording || isDictating}
             />
           </label>
 
@@ -3966,11 +4324,9 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
           )}
         </div>
 
-        {/* Status / Mensagens */}
-        {isProcessing && (
-          <div className="bg-blue-50 border border-blue-300 text-[#0050A5] text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-2">
-            <Sparkles className="w-4 h-4 animate-spin shrink-0" />
-            {statusMsg || 'Processando áudio com IA...'}
+        {interimSpeech && (
+          <div className="bg-amber-50 border border-amber-300 text-amber-950 text-xs font-bold px-2.5 py-1 rounded">
+            Ouvindo: <span className="italic">{interimSpeech}...</span>
           </div>
         )}
         {!isProcessing && statusMsg && (
@@ -4052,47 +4408,54 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
             />
           </div>
         </div>
-      </div>
+      </CollapsibleBlock>
 
       {/* Bloco 2: Tabela Editável de Materiais Solicitados + Ações de PDF */}
-      <div className="bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
-          <h3 className="text-xs font-black text-slate-950">
-            Tabela de Materiais para Orçamento ({items.length} {items.length === 1 ? 'item' : 'itens'})
-          </h3>
-          <div className="flex flex-wrap items-center gap-1.5">
+      <CollapsibleBlock
+        title={`Tabela de Materiais para Orçamento (${items.length} ${items.length === 1 ? 'item' : 'itens'})`}
+        bodyClassName="p-2.5 space-y-2"
+        rightContent={
+          <button
+            type="button"
+            onClick={() => handleGeneratePdf()}
+            className="text-[10.5px] font-black bg-[#0050A5] hover:bg-[#003f82] text-white px-2 py-0.5 rounded flex items-center gap-1"
+          >
+            <Printer className="w-3 h-3" /> PDF
+          </button>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-1.5">
+          <button
+            type="button"
+            onClick={handleSaveRequest}
+            className="text-[11px] font-black bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg flex items-center gap-1"
+          >
+            <Check className="w-3.5 h-3.5" /> Salvar Pedido
+          </button>
+          <button
+            type="button"
+            onClick={() => handleGeneratePdf()}
+            className="text-[11px] font-black bg-[#0050A5] hover:bg-[#003f82] text-white px-2.5 py-1 rounded-lg flex items-center gap-1"
+          >
+            <Printer className="w-3.5 h-3.5" /> Gerar PDF p/ Fornecedor
+          </button>
+          <button
+            type="button"
+            onClick={() => handleCopyWhatsApp()}
+            className="text-[11px] font-black bg-[#007B9E] hover:bg-[#006482] text-white px-2.5 py-1 rounded-lg flex items-center gap-1"
+          >
+            <Copy className="w-3.5 h-3.5" /> Copiar WhatsApp
+          </button>
+          {items.length > 0 && (
             <button
               type="button"
-              onClick={handleSaveRequest}
-              className="text-[11px] font-black bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg flex items-center gap-1"
+              onClick={handleSendToMaterialsTab}
+              className="text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 px-2 py-1 rounded-lg flex items-center gap-1"
+              title="Lançar itens na aba Materiais como A Comprar"
             >
-              <Check className="w-3.5 h-3.5" /> Salvar Pedido
+              <Send className="w-3 h-3" /> Enviar p/ Materiais
             </button>
-            <button
-              type="button"
-              onClick={() => handleGeneratePdf()}
-              className="text-[11px] font-black bg-[#0050A5] hover:bg-[#003f82] text-white px-2.5 py-1 rounded-lg flex items-center gap-1"
-            >
-              <Printer className="w-3.5 h-3.5" /> Gerar PDF p/ Fornecedor
-            </button>
-            <button
-              type="button"
-              onClick={() => handleCopyWhatsApp()}
-              className="text-[11px] font-black bg-[#007B9E] hover:bg-[#006482] text-white px-2.5 py-1 rounded-lg flex items-center gap-1"
-            >
-              <Copy className="w-3.5 h-3.5" /> Copiar WhatsApp
-            </button>
-            {items.length > 0 && (
-              <button
-                type="button"
-                onClick={handleSendToMaterialsTab}
-                className="text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 px-2 py-1 rounded-lg flex items-center gap-1"
-                title="Lançar itens na aba Materiais como A Comprar"
-              >
-                <Send className="w-3 h-3" /> Enviar p/ Materiais
-              </button>
-            )}
-          </div>
+          )}
         </div>
 
         {/* Adicionar item manual na tabela */}
@@ -4214,14 +4577,15 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
             className="w-full text-xs border border-slate-300 rounded px-2 py-1"
           />
         </div>
-      </div>
+      </CollapsibleBlock>
 
       {/* Bloco 3: Histórico de Solicitações Salvas na Obra */}
       {savedRequests.length > 0 && (
-        <div className="bg-white border border-slate-300 rounded-lg overflow-hidden shadow-xs">
-          <div className="px-3 py-1.5 bg-slate-100 border-b border-slate-300 text-xs font-black text-slate-900">
-            Histórico de Solicitações desta Obra ({savedRequests.length})
-          </div>
+        <CollapsibleBlock
+          title={`Histórico de Solicitações desta Obra (${savedRequests.length})`}
+          headerClassName="bg-slate-100"
+          bodyClassName="p-0"
+        >
           <div className="divide-y divide-slate-200">
             {savedRequests.map((r) => (
               <div key={r.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 hover:bg-blue-50/40 text-xs">
@@ -4262,7 +4626,7 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
               </div>
             ))}
           </div>
-        </div>
+        </CollapsibleBlock>
       )}
     </div>
   );
@@ -4561,10 +4925,14 @@ function TabDRE({ project }) {
   ];
 
   return (
-    <div className="bg-white border border-slate-300 rounded-lg overflow-hidden shadow-xs max-w-2xl">
-      <div className="px-3 py-1.5 bg-[#041028] text-white text-xs font-black">
-        Demonstrativo de Resultado da Obra (DRE) — {project.nickname}
-      </div>
+    <CollapsibleBlock
+      title={`Demonstrativo de Resultado da Obra (DRE) — ${project.nickname}`}
+      icon={TrendingUp}
+      iconClassName="text-[#00A2C9]"
+      darkHeader
+      className="max-w-2xl"
+      bodyClassName="p-0"
+    >
       <div className="divide-y divide-slate-200">
         {rows.map((r, idx) => (
           <div key={idx} className={`px-3 py-1.5 flex items-center justify-between text-xs ${r.highlight || ''}`}>
@@ -4573,7 +4941,7 @@ function TabDRE({ project }) {
           </div>
         ))}
       </div>
-    </div>
+    </CollapsibleBlock>
   );
 }
 
@@ -4869,7 +5237,24 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-200/80 text-slate-950 flex flex-col md:flex-row font-sans leading-snug">
+    <div className="lazertec-app min-h-screen bg-slate-200/80 text-slate-950 flex flex-col md:flex-row font-sans leading-snug">
+      <style>{`
+        :root, html, body { color-scheme: light !important; }
+        .lazertec-app input:not(.dark-field):not([type="checkbox"]):not([type="radio"]),
+        .lazertec-app select:not(.dark-field),
+        .lazertec-app textarea:not(.dark-field) {
+          background-color: #ffffff !important;
+          color: #0f172a !important;
+          color-scheme: light !important;
+          -webkit-text-fill-color: #0f172a;
+        }
+        .lazertec-app input:not(.dark-field)::placeholder,
+        .lazertec-app textarea:not(.dark-field)::placeholder {
+          color: #64748b !important;
+          opacity: 1 !important;
+          -webkit-text-fill-color: #64748b;
+        }
+      `}</style>
       {/* BARRA LATERAL DESKTOP (COMPACTA) */}
       <aside className="hidden md:flex md:flex-col w-52 bg-[#041028] text-white shrink-0 border-r border-slate-800">
         <div className="p-2.5 border-b border-white/10">
@@ -4956,7 +5341,7 @@ export default function App() {
               placeholder="Buscar obra..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white/10 text-white placeholder-slate-400 text-[11px] rounded pl-6 pr-2 py-1 focus:outline-none focus:ring-1 focus:ring-[#00A2C9]"
+              className="dark-field w-full bg-white/10 text-white placeholder-slate-400 text-[11px] rounded pl-6 pr-2 py-1 focus:outline-none focus:ring-1 focus:ring-[#00A2C9]"
             />
           </div>
 
@@ -4987,7 +5372,7 @@ export default function App() {
             type="text"
             value={activeUser}
             onChange={(e) => setActiveUser(e.target.value)}
-            className="w-full bg-white/10 text-white text-[11px] font-bold rounded px-2 py-1"
+            className="dark-field w-full bg-white/10 text-white text-[11px] font-bold rounded px-2 py-1"
           />
         </div>
       </aside>
@@ -5031,7 +5416,7 @@ export default function App() {
                     setProjectTab('onepage');
                   }
                 }}
-                className="text-xs font-black border border-cyan-400/50 rounded px-2 py-1 bg-[#0d1f44] text-white max-w-[185px]"
+                className="dark-field text-xs font-black border border-cyan-400/50 rounded px-2 py-1 bg-[#0d1f44] text-white max-w-[185px]"
               >
                 <option value="__overview__">📊 Visão Geral</option>
                 <option value="__gestao_financeira__">📈 Gestão Financeira</option>
