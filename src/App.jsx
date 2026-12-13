@@ -3795,6 +3795,11 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
   const [interimSpeech, setInterimSpeech] = useState('');
   const speechRecRef = React.useRef(null);
   const latestTranscriptRef = React.useRef('');
+  const interimTranscriptRef = React.useRef('');
+  const dictationActiveRef = React.useRef(false);
+  const sessionBaseRef = React.useRef('');
+  const extractedOnStopRef = React.useRef(false);
+  const textareaRef = React.useRef(null);
 
   // Estado de gravação/áudio (MediaRecorder / Upload WhatsApp)
   const [isRecording, setIsRecording] = useState(false);
@@ -3831,13 +3836,14 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
 
   useEffect(() => {
     return () => {
+      dictationActiveRef.current = false;
       if (timerRef.current) clearInterval(timerRef.current);
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         mediaRecorderRef.current.stop();
       }
       if (speechRecRef.current) {
         try {
-          speechRecRef.current.stop();
+          speechRecRef.current.abort();
         } catch {
           // ignore
         }
@@ -3875,11 +3881,27 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
     if (!clean) return;
     setIsProcessing(true);
     setErrorMsg('');
-    setStatusMsg('Organizando pedido em tabela de materiais...');
+    const activeKey = (geminiApiKey || DEFAULT_GEMINI_API_KEY || '').trim();
+
+    if (!activeKey) {
+      // Sem chave IA configurada: usa o conversor inteligente local instantaneamente
+      const localItems = parseMaterialsLocally(clean);
+      if (localItems.length > 0) {
+        setItems((prev) => [...prev, ...localItems]);
+        setStatusMsg(`${localItems.length} item(ns) identificado(s) e lançado(s) na tabela!`);
+      } else {
+        setErrorMsg('Não foram identificados itens automaticamente no texto. Separe os materiais por vírgula (ex: "20 sacos de cimento, 3 metros de areia") ou adicione manualmente na tabela.');
+        setStatusMsg('');
+      }
+      setIsProcessing(false);
+      return;
+    }
+
+    setStatusMsg('Organizando pedido em tabela de materiais com IA...');
     try {
       const extracted = await transcribeAndExtractMaterials({
         manualText: clean,
-        customApiKey: geminiApiKey
+        customApiKey: activeKey
       });
       if (extracted.requester && !requester) setRequester(extracted.requester);
       if (extracted.urgency) setUrgency(extracted.urgency);
@@ -3893,7 +3915,6 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
         setStatusMsg(`${localItems.length} item(ns) organizado(s) na tabela.`);
       }
     } catch {
-      // Fallback automático local (funciona na Vercel e offline sem precisar de API Key)
       const localItems = parseMaterialsLocally(clean);
       if (localItems.length > 0) {
         setItems((prev) => [...prev, ...localItems]);
@@ -3907,73 +3928,160 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
     }
   };
 
-  // MODO 1: Ditado ao Vivo pelo Microfone (Web Speech API - PT-BR - funciona grátis no celular)
+  // MODO 1: Ditado ao Vivo pelo Microfone (Web Speech API otimizado para Android e iPhone)
+  const startSpeechSession = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) return false;
+
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const recognition = new SpeechRec();
+    recognition.lang = 'pt-BR';
+    // No celular, continuous=false evita travamento/duplicação no Chrome Android; reiniciamos no onend
+    recognition.continuous = !isMobile;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    sessionBaseRef.current = latestTranscriptRef.current.trim();
+    interimTranscriptRef.current = '';
+
+    recognition.onstart = () => {
+      setIsDictating(true);
+      setErrorMsg('');
+      setStatusMsg('Ouvindo... Fale os materiais (ex: "20 sacos de cimento, 3 metros de areia") e toque em Parar.');
+    };
+
+    recognition.onresult = (event) => {
+      let utteranceFinal = '';
+      let utteranceInterim = '';
+      for (let i = 0; i < event.results.length; i++) {
+        const piece = (event.results[i][0]?.transcript || '').trim();
+        if (!piece) continue;
+        if (event.results[i].isFinal) {
+          utteranceFinal = utteranceFinal ? `${utteranceFinal} ${piece}` : piece;
+        } else {
+          utteranceInterim = utteranceInterim ? `${utteranceInterim} ${piece}` : piece;
+        }
+      }
+
+      interimTranscriptRef.current = utteranceInterim;
+      setInterimSpeech(utteranceInterim);
+
+      if (utteranceFinal) {
+        const combined = sessionBaseRef.current
+          ? `${sessionBaseRef.current}, ${utteranceFinal}`
+          : utteranceFinal;
+        latestTranscriptRef.current = combined;
+        setTranscription(combined);
+      }
+    };
+
+    recognition.onerror = (event) => {
+      if (event.error === 'no-speech' || event.error === 'aborted') {
+        return;
+      }
+      dictationActiveRef.current = false;
+      setIsDictating(false);
+      setInterimSpeech('');
+      interimTranscriptRef.current = '';
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        setErrorMsg(
+          'Permissão de microfone bloqueada pelo navegador. Libere o microfone nas configurações do site, ou toque no campo de texto abaixo e use o microfone do próprio teclado do celular.'
+        );
+      } else if (event.error === 'network') {
+        setErrorMsg('Sem conexão para o reconhecimento de voz. Verifique a internet ou use o microfone do teclado no campo de texto.');
+      } else {
+        setErrorMsg(`Reconhecimento de voz indisponível neste navegador (${event.error}). Dica: toque no campo de texto abaixo e use o microfone do teclado do celular, ou use "Gravar Áudio".`);
+      }
+    };
+
+    recognition.onend = () => {
+      // Garante que nenhuma palavra falada por último seja perdida
+      const leftover = interimTranscriptRef.current.trim();
+      if (leftover) {
+        const combined = latestTranscriptRef.current.trim()
+          ? `${latestTranscriptRef.current.trim()}, ${leftover}`
+          : leftover;
+        latestTranscriptRef.current = combined;
+        setTranscription(combined);
+      }
+      interimTranscriptRef.current = '';
+      setInterimSpeech('');
+
+      if (dictationActiveRef.current) {
+        // Continua ouvindo automaticamente no celular até o usuário tocar em "Parar"
+        setTimeout(() => {
+          if (!dictationActiveRef.current) return;
+          try {
+            startSpeechSession();
+          } catch {
+            dictationActiveRef.current = false;
+            setIsDictating(false);
+            if (!extractedOnStopRef.current && latestTranscriptRef.current.trim()) {
+              extractedOnStopRef.current = true;
+              extractTableFromTextWithFallback(latestTranscriptRef.current);
+            }
+          }
+        }, 180);
+      } else {
+        setIsDictating(false);
+        if (!extractedOnStopRef.current && latestTranscriptRef.current.trim()) {
+          extractedOnStopRef.current = true;
+          extractTableFromTextWithFallback(latestTranscriptRef.current);
+        }
+      }
+    };
+
+    speechRecRef.current = recognition;
+    recognition.start();
+    return true;
+  };
+
   const handleStartDictation = () => {
     setErrorMsg('');
     setStatusMsg('');
+    if (window.isSecureContext === false) {
+      setErrorMsg('O microfone exige acesso via HTTPS (como na Vercel).');
+      return;
+    }
+
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      // Se o navegador não tiver Web Speech API, cai automaticamente para a gravação de áudio
-      handleStartRecording();
+      const hasAiKey = Boolean((geminiApiKey || DEFAULT_GEMINI_API_KEY || '').trim());
+      if (hasAiKey) {
+        handleStartRecording();
+      } else {
+        setErrorMsg(
+          'Este navegador não suporta ditado direto na página. Toque no campo de texto abaixo e use o microfone do teclado do celular (depois toque em "Extrair Tabela do Texto"), ou configure a Chave IA para gravar áudio.'
+        );
+        if (textareaRef.current) textareaRef.current.focus();
+      }
       return;
     }
 
     try {
-      const recognition = new SpeechRec();
-      recognition.lang = 'pt-BR';
-      recognition.continuous = true;
-      recognition.interimResults = true;
-
-      recognition.onstart = () => {
-        setIsDictating(true);
-        setInterimSpeech('');
-        setStatusMsg('Ouvindo... Fale os materiais e quantidades (ex: "20 sacos de cimento, 3 metros de areia").');
-      };
-
-      recognition.onresult = (event) => {
-        let finalAdded = '';
-        let interim = '';
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const piece = event.results[i][0]?.transcript || '';
-          if (event.results[i].isFinal) {
-            finalAdded += `${piece} `;
-          } else {
-            interim += piece;
-          }
-        }
-        setInterimSpeech(interim);
-        if (finalAdded.trim()) {
-          setTranscription((prev) => {
-            const next = prev ? `${prev.trim()}, ${finalAdded.trim()}` : finalAdded.trim();
-            latestTranscriptRef.current = next;
-            return next;
-          });
-        }
-      };
-
-      recognition.onerror = (event) => {
-        setIsDictating(false);
-        setInterimSpeech('');
-        if (event.error === 'not-allowed') {
-          setErrorMsg('Permissão de microfone negada. Libere o microfone nas configurações do navegador no celular.');
-        } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
-          setErrorMsg(`Erro no microfone (${event.error}). Você pode enviar um áudio gravado ou digitar o pedido.`);
-        }
-      };
-
-      recognition.onend = () => {
-        setIsDictating(false);
-        setInterimSpeech('');
-      };
-
-      speechRecRef.current = recognition;
-      recognition.start();
+      dictationActiveRef.current = true;
+      extractedOnStopRef.current = false;
+      startSpeechSession();
     } catch (err) {
-      setErrorMsg(`Não foi possível iniciar o microfone (${err.message}).`);
+      dictationActiveRef.current = false;
+      setIsDictating(false);
+      setErrorMsg(`Não foi possível iniciar o microfone (${err.message}). Tente usar o microfone do teclado no campo de texto abaixo.`);
     }
   };
 
   const handleStopDictation = () => {
+    dictationActiveRef.current = false;
+    const leftover = interimTranscriptRef.current.trim();
+    const fullText = [latestTranscriptRef.current.trim(), leftover].filter(Boolean).join(', ').trim();
+
+    if (leftover) {
+      latestTranscriptRef.current = fullText;
+      setTranscription(fullText);
+    }
+    interimTranscriptRef.current = '';
+    setInterimSpeech('');
+    setIsDictating(false);
+
     if (speechRecRef.current) {
       try {
         speechRecRef.current.stop();
@@ -3981,14 +4089,9 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
         // ignore
       }
     }
-    setIsDictating(false);
-    const fullText = [latestTranscriptRef.current, interimSpeech].filter(Boolean).join(' ').trim();
-    if (interimSpeech.trim()) {
-      setTranscription(fullText);
-      latestTranscriptRef.current = fullText;
-    }
-    setInterimSpeech('');
-    if (fullText) {
+
+    if (fullText && !extractedOnStopRef.current) {
+      extractedOnStopRef.current = true;
       extractTableFromTextWithFallback(fullText);
     }
   };
@@ -4258,7 +4361,7 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
               <button
                 type="button"
                 onClick={() => setShowAiKeyBox(false)}
-                className="text-xs font-black bg-[#0050A5] text-white px-3 py-1 rounded"
+                className="text-[11px] font-black bg-[#0050A5] hover:bg-[#003f82] text-white px-2.5 py-1 rounded shrink-0"
               >
                 OK
               </button>
@@ -4266,17 +4369,28 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
           </div>
         )}
 
-        {/* Botões grandes de ditado ao vivo e upload (otimizados para celular na obra) */}
+        {/* Botões grandes de ditado ao vivo, gravação IA e upload (otimizados para celular na obra) */}
         <div className="flex flex-wrap items-center gap-2">
           {!isDictating && !isRecording ? (
-            <button
-              type="button"
-              onClick={handleStartDictation}
-              disabled={isProcessing}
-              className="flex-1 sm:flex-none bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-black px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 shadow-sm cursor-pointer"
-            >
-              <Mic className="w-4 h-4" /> Ditar Pedido por Voz (Ao Vivo)
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleStartDictation}
+                disabled={isProcessing}
+                className="flex-1 sm:flex-none bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-black px-4 py-2.5 rounded-lg flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+              >
+                <Mic className="w-4 h-4" /> Ditar Pedido por Voz
+              </button>
+              <button
+                type="button"
+                onClick={handleStartRecording}
+                disabled={isProcessing}
+                className="flex-1 sm:flex-none bg-[#041028] hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-black px-3.5 py-2.5 rounded-lg flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                title="Grava o áudio e transcreve via IA (requer Chave IA configurada)"
+              >
+                <Mic className="w-4 h-4 text-cyan-300" /> Gravar Áudio (IA)
+              </button>
+            </>
           ) : isDictating ? (
             <button
               type="button"
@@ -4329,6 +4443,11 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
             Ouvindo: <span className="italic">{interimSpeech}...</span>
           </div>
         )}
+        {isProcessing && (
+          <div className="bg-blue-50 border border-blue-300 text-[#0050A5] text-xs font-black px-3 py-1.5 rounded-lg flex items-center gap-2">
+            <RefreshCw className="w-3.5 h-3.5 animate-spin" /> {statusMsg || 'Processando pedido...'}
+          </div>
+        )}
         {!isProcessing && statusMsg && (
           <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold px-3 py-1.5 rounded-lg">
             {statusMsg}
@@ -4356,6 +4475,7 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
             </button>
           </div>
           <textarea
+            ref={textareaRef}
             rows={2}
             placeholder="Ex: Preciso de 20 sacos de cimento CP-II, 3 metros de areia média lavada, 15 barras de ferro 10mm e 2 caixas de prego 18x27 para quinta-feira..."
             value={transcription}
