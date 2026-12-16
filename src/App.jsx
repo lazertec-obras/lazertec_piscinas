@@ -53,7 +53,7 @@ import {
 const DEFAULT_SUPABASE_URL = 'https://nojtlsfhpuesvhhfsbhy.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5vanRsc2ZocHVlc3ZoaGZzYmh5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4Njc0MjMsImV4cCI6MjExMjQ0MzQyM30.E7aTiOmFuNJV6qV1_oJZmLOnbQjYBSYFHl26LGEXJGw';
 const DEFAULT_GEMINI_API_KEY = '';
-const APP_VERSION = 'v2.12';
+const APP_VERSION = 'v2.13';
 
 const STORAGE_KEYS = {
   PROJECTS: 'lazertec_erp_projects_v2',
@@ -66,17 +66,33 @@ const STORAGE_KEYS = {
 };
 
 // ============================================================================
-// USUÁRIOS, PERMISSÕES E CONSTANTES DO SISTEMA
+// CONSTANTES DE NEGÓCIO, PERFIS E DADOS INICIAIS
 // ============================================================================
+const STAGES = [
+  'Pré-Obra / Projeto',
+  'Escavação',
+  'Ferragem e Caixaria',
+  'Concretagem',
+  'Impermeabilização',
+  'Hidráulica e Elétrica',
+  'Revestimento e Borda',
+  'Casa de Máquinas / Equipamentos',
+  'Acabamento e Limpeza',
+  'Concluída'
+];
+
+const ITEM_STATUSES = ['A Comprar', 'Comprado Não Entregue', 'Entregue'];
+
 const SYSTEM_USERS = [
   {
     id: 'diretoria-guilherme',
     login: 'Diretoria: Guilherme',
     password: '123mudar',
-    matchName: 'Guilherme',
     isMaster: true,
     allProjects: true,
     canViewGestaoMdo: true,
+    matchName: '',
+    checklistFilter: null,
     allowedTabs: [
       'onepage',
       'cadastro',
@@ -88,126 +104,67 @@ const SYSTEM_USERS = [
       'checklist',
       'contabilidade',
       'dre'
-    ],
-    checklistFilter: null
-  },
-  {
-    id: 'empreiteiro-ismael',
-    login: 'Empreiteiro: Ismael',
-    password: 'Ismael',
-    matchName: 'Ismael',
-    isMaster: false,
-    allProjects: false,
-    canViewGestaoMdo: true,
-    allowedTabs: ['cadastro', 'solicitacao', 'checklist'],
-    checklistFilter: null
-  },
-  {
-    id: 'empreiteiro-nino',
-    login: 'Empreiteiro: Nino',
-    password: 'Nino',
-    matchName: 'Nino',
-    isMaster: false,
-    allProjects: false,
-    canViewGestaoMdo: true,
-    allowedTabs: ['cadastro', 'solicitacao', 'checklist'],
-    checklistFilter: null
+    ]
   },
   {
     id: 'compras-edelson',
     login: 'Compras: Edelson',
-    password: 'Compras',
-    matchName: 'Edelson',
+    password: '123mudar',
     isMaster: false,
     allProjects: true,
     canViewGestaoMdo: false,
-    allowedTabs: ['cadastro', 'materiais', 'solicitacao', 'checklist', 'equipamentos'],
-    checklistFilter: null
+    matchName: '',
+    checklistFilter: null,
+    allowedTabs: ['cadastro', 'materiais', 'solicitacao', 'equipamentos', 'checklist']
+  },
+  {
+    id: 'empreiteiro-ismael',
+    login: 'Empreiteiro: Ismael',
+    password: '123mudar',
+    isMaster: false,
+    allProjects: false,
+    canViewGestaoMdo: true,
+    matchName: 'Ismael',
+    checklistFilter: null,
+    allowedTabs: ['cadastro', 'solicitacao', 'checklist']
+  },
+  {
+    id: 'empreiteiro-nino',
+    login: 'Empreiteiro: Nino',
+    password: '123mudar',
+    isMaster: false,
+    allProjects: false,
+    canViewGestaoMdo: true,
+    matchName: 'Nino',
+    checklistFilter: null,
+    allowedTabs: ['cadastro', 'solicitacao', 'checklist']
   },
   {
     id: 'montagem-aristeu',
     login: 'Montagem: Aristeu',
-    password: 'Aristeu',
-    matchName: 'Aristeu',
+    password: '123mudar',
     isMaster: false,
     allProjects: false,
     canViewGestaoMdo: true,
-    allowedTabs: ['cadastro', 'solicitacao', 'equipamentos', 'checklist'],
-    checklistFilter: 'Revestimento'
+    matchName: 'Aristeu',
+    checklistFilter: 'Revestimento',
+    allowedTabs: ['cadastro', 'solicitacao', 'equipamentos', 'checklist']
   },
   {
     id: 'revestimento-lucicleuson',
     login: 'Revestimento: Lucicleuson',
-    password: 'Lucicleuson',
-    matchName: 'Lucicleuson',
+    password: '123mudar',
     isMaster: false,
     allProjects: false,
     canViewGestaoMdo: true,
-    allowedTabs: ['cadastro', 'solicitacao', 'checklist'],
-    checklistFilter: 'Revestimento'
+    matchName: 'Lucicleuson',
+    checklistFilter: 'Revestimento',
+    allowedTabs: ['cadastro', 'solicitacao', 'checklist']
   }
 ];
 
-const STAGES = [
-  'Pré-Obra / Mobilização',
-  'Escavação & Fundação',
-  'Estrutura / Concreto Armado',
-  'Hidráulica & Casa de Máquinas',
-  'Impermeabilização',
-  'Revestimento & Acabamento',
-  'Instalação de Equipamentos',
-  'Testes & Entrega Final',
-  'Concluída'
-];
-
-const ITEM_STATUSES = ['A Comprar', 'Comprado Não Entregue', 'Entregue'];
-
-const DEFAULT_LABOR_GROUPS = ['Obra Civil', 'Revestimento', 'Montagem Equipamentos'];
-
-// ============================================================================
-// FUNÇÕES UTILITÁRIAS E DE CÁLCULO
-// ============================================================================
 function todayISO() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function formatBRL(value) {
-  const num = Number(value) || 0;
-  return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-}
-
-function formatCompactBRL(value) {
-  const num = Number(value) || 0;
-  const abs = Math.abs(num);
-  if (abs >= 1000000) return `${num < 0 ? '-' : ''}R$ ${(abs / 1000000).toFixed(1)}M`;
-  if (abs >= 1000) return `${num < 0 ? '-' : ''}R$ ${(abs / 1000).toFixed(1)}k`;
-  return formatBRL(num);
-}
-
-function formatDateBR(iso) {
-  if (!iso) return '—';
-  const parts = String(iso).slice(0, 10).split('-');
-  if (parts.length !== 3) return String(iso);
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
-}
-
-function formatDateTimeBR(iso) {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  } catch {
-    return String(iso);
-  }
+  return new Date().toISOString().slice(0, 10);
 }
 
 function normalizeText(str) {
@@ -222,146 +179,188 @@ function cleanSupabaseUrl(url) {
   return String(url || '').trim().replace(/\/+$/, '');
 }
 
-function parseISODate(iso) {
-  if (!iso) return null;
-  const parts = String(iso).slice(0, 10).split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
-  return new Date(parts[0], parts[1] - 1, parts[2]);
+function formatBRL(val) {
+  const num = Number(val) || 0;
+  return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
-function countCalendarDaysBetween(startISO, endISO) {
-  const s = parseISODate(startISO);
-  const e = parseISODate(endISO);
-  if (!s || !e) return 0;
-  const diff = Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24));
-  return Math.max(0, diff);
+function formatCompactBRL(val) {
+  const num = Number(val) || 0;
+  const abs = Math.abs(num);
+  if (abs >= 1000000) return `R$ ${(num / 1000000).toFixed(1)}M`;
+  if (abs >= 1000) return `R$ ${(num / 1000).toFixed(0)}k`;
+  return formatBRL(num);
 }
 
-function countBusinessDaysBetween(startISO, endISO) {
-  const s = parseISODate(startISO);
-  const e = parseISODate(endISO);
-  if (!s || !e || e < s) return 0;
+function formatDateBR(iso) {
+  if (!iso) return '—';
+  const clean = String(iso).slice(0, 10);
+  const parts = clean.split('-');
+  if (parts.length !== 3) return clean;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+function formatDateTimeBR(iso) {
+  if (!iso) return '—';
+  try {
+    const d = new Date(iso);
+    return d.toLocaleString('pt-BR');
+  } catch {
+    return String(iso);
+  }
+}
+
+function addCalendarDays(isoDate, days) {
+  if (!isoDate) return '';
+  const d = new Date(`${isoDate.slice(0, 10)}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  d.setDate(d.getDate() + (Number(days) || 0));
+  return d.toISOString().slice(0, 10);
+}
+
+function addBusinessDays(isoDate, days) {
+  if (!isoDate) return '';
+  const d = new Date(`${isoDate.slice(0, 10)}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  let remaining = Math.max(0, Number(days) || 0);
+  while (remaining > 0) {
+    d.setDate(d.getDate() + 1);
+    const dow = d.getDay();
+    if (dow !== 0 && dow !== 6) remaining -= 1;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
+function countCalendarDaysBetween(startIso, endIso) {
+  if (!startIso || !endIso) return 0;
+  const a = new Date(`${startIso.slice(0, 10)}T12:00:00`);
+  const b = new Date(`${endIso.slice(0, 10)}T12:00:00`);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return 0;
+  return Math.max(0, Math.round((b - a) / (1000 * 60 * 60 * 24)));
+}
+
+function countBusinessDaysBetween(startIso, endIso) {
+  if (!startIso || !endIso) return 0;
+  const a = new Date(`${startIso.slice(0, 10)}T12:00:00`);
+  const b = new Date(`${endIso.slice(0, 10)}T12:00:00`);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime()) || b <= a) return 0;
   let count = 0;
-  const cur = new Date(s.getTime());
-  while (cur < e) {
+  const cur = new Date(a);
+  while (cur < b) {
     cur.setDate(cur.getDate() + 1);
-    const day = cur.getDay();
-    if (day !== 0 && day !== 6) count += 1;
+    const dow = cur.getDay();
+    if (dow !== 0 && dow !== 6) count += 1;
   }
   return count;
 }
 
-function addCalendarDays(startISO, days) {
-  const s = parseISODate(startISO);
-  if (!s) return '';
-  s.setDate(s.getDate() + (Number(days) || 0));
-  return `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}-${String(s.getDate()).padStart(2, '0')}`;
-}
-
-function addBusinessDays(startISO, days) {
-  const s = parseISODate(startISO);
-  if (!s) return '';
-  let remaining = Math.max(0, Number(days) || 0);
-  while (remaining > 0) {
-    s.setDate(s.getDate() + 1);
-    const day = s.getDay();
-    if (day !== 0 && day !== 6) remaining -= 1;
-  }
-  return `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}-${String(s.getDate()).padStart(2, '0')}`;
-}
-
 function getProjectLaborGroups(project) {
-  const explicit = Array.isArray(project?.laborGroups) && project.laborGroups.length > 0
-    ? project.laborGroups
-    : DEFAULT_LABOR_GROUPS;
-  const set = new Set(explicit);
-  Object.keys(project?.laborBudgets || {}).forEach((k) => set.add(k));
-  Object.keys(project?.laborContractors || {}).forEach((k) => set.add(k));
-  (project?.laborAdditives || []).forEach((a) => a.group && set.add(a.group));
-  (project?.laborPayments || []).forEach((p) => p.group && set.add(p.group));
-  return Array.from(set);
+  if (Array.isArray(project.laborGroups) && project.laborGroups.length > 0) {
+    return project.laborGroups;
+  }
+  return ['Obra Civil', 'Revestimento', 'Casa de Máquinas'];
 }
 
 function calcContractorBudget(project, group) {
-  const base = Number(project?.laborBudgets?.[group]) || 0;
-  const additives = (project?.laborAdditives || [])
+  const base = Number(project.laborBudgets?.[group]) || 0;
+  const additives = (project.laborAdditives || [])
     .filter((a) => a.group === group)
-    .reduce((sum, a) => sum + (Number(a.amount) || 0), 0);
+    .reduce((s, a) => s + (Number(a.amount) || 0), 0);
+  const paid = (project.laborPayments || [])
+    .filter((lp) => lp.group === group)
+    .reduce((s, lp) => s + (Number(lp.amount) || 0), 0);
   const totalBudget = base + additives;
-  const paid = (project?.laborPayments || [])
-    .filter((p) => p.group === group)
-    .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
   const balance = Math.max(0, totalBudget - paid);
   const pct = totalBudget > 0 ? Math.min(100, (paid / totalBudget) * 100) : 0;
   return { base, additives, totalBudget, paid, balance, pct };
 }
 
+function getSupplyRowTotal(item) {
+  if (item.unitPrice !== undefined && item.unitPrice !== null && item.unitPrice !== '') {
+    const q = Number(item.quantity);
+    const qty = Number.isFinite(q) && q > 0 ? q : 1;
+    return qty * (Number(item.unitPrice) || 0);
+  }
+  return Number(item.total) || 0;
+}
+
 function calcProjectMetrics(project) {
-  const baseSale = Number(project?.baseSale) || 0;
-  const saleAdditives = (project?.saleAdditives || []).reduce((sum, a) => {
+  const baseSale = Number(project.baseSale) || 0;
+  const saleAdditives = (project.saleAdditives || []).reduce((s, a) => {
     const val = Number(a.amount) || 0;
-    return sum + (a.type === 'deducao' ? -val : val);
+    return a.type === 'deducao' ? s - val : s + val;
   }, 0);
-  const grossSale = baseSale + saleAdditives;
-  const taxRate = Number(project?.taxRate) || 0;
+  const grossSale = Math.max(0, baseSale + saleAdditives);
+  const taxRate = Number(project.taxRate) || 0;
   const estimatedTax = grossSale * (taxRate / 100);
   const netSale = grossSale - estimatedTax;
 
-  const received = (project?.receipts || []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  const received = (project.receipts || []).reduce((s, r) => s + (Number(r.amount) || 0), 0);
   const balanceToReceive = Math.max(0, grossSale - received);
-  const pctReceived = grossSale > 0 ? (received / grossSale) * 100 : 0;
 
-  const materials = project?.materials || [];
-  const equipment = project?.equipment || [];
+  const materials = project.materials || [];
+  const equipment = project.equipment || [];
 
-  const matActual = materials.filter((i) => i.status !== 'A Comprar').reduce((s, i) => s + (Number(i.total) || 0), 0);
-  const matForecast = materials.filter((i) => i.status === 'A Comprar').reduce((s, i) => s + (Number(i.total) || 0), 0);
-  const eqActual = equipment.filter((i) => i.status !== 'A Comprar').reduce((s, i) => s + (Number(i.total) || 0), 0);
-  const eqForecast = equipment.filter((i) => i.status === 'A Comprar').reduce((s, i) => s + (Number(i.total) || 0), 0);
-  const materialEquipForecast = matForecast + eqForecast;
+  const matActual = materials
+    .filter((i) => i.status !== 'A Comprar')
+    .reduce((s, i) => s + getSupplyRowTotal(i), 0);
+  const matForecast = materials
+    .filter((i) => i.status === 'A Comprar')
+    .reduce((s, i) => s + getSupplyRowTotal(i), 0);
+
+  const eqActual = equipment
+    .filter((i) => i.status !== 'A Comprar')
+    .reduce((s, i) => s + getSupplyRowTotal(i), 0);
+  const eqForecast = equipment
+    .filter((i) => i.status === 'A Comprar')
+    .reduce((s, i) => s + getSupplyRowTotal(i), 0);
 
   const groups = getProjectLaborGroups(project);
+  let laborTotalBudget = 0;
   let laborPaid = 0;
   let laborForecast = 0;
-  let civilLaborPaid = 0;
   groups.forEach((g) => {
     const b = calcContractorBudget(project, g);
+    laborTotalBudget += b.totalBudget;
     laborPaid += b.paid;
     laborForecast += b.balance;
-    if (normalizeText(g).includes('civil')) {
-      civilLaborPaid += b.paid;
-    }
   });
 
+  const civilLaborPaid = (project.laborPayments || [])
+    .filter((lp) => normalizeText(lp.group).includes('civil'))
+    .reduce((s, lp) => s + (Number(lp.amount) || 0), 0);
+
   const actualCosts = matActual + eqActual + laborPaid;
+  const materialEquipForecast = matForecast + eqForecast;
   const forecastCosts = materialEquipForecast + laborForecast;
   const totalCosts = actualCosts + forecastCosts;
-  const pctActualCosts = grossSale > 0 ? (actualCosts / grossSale) * 100 : 0;
-  const pctTotalCosts = grossSale > 0 ? (totalCosts / grossSale) * 100 : 0;
-  const pctCivilMdo = grossSale > 0 ? (civilLaborPaid / grossSale) * 100 : 0;
 
-  const today = todayISO();
-  const daysTotal = project?.startDate && project?.dueDate
-    ? Math.max(1, countCalendarDaysBetween(project.startDate, project.dueDate))
-    : Math.max(1, Number(project?.deadlineDays) || 60);
-  const daysElapsed = project?.startDate ? countCalendarDaysBetween(project.startDate, today) : 0;
-  const isDone = project?.stage === 'Concluída';
-  const dueObj = parseISODate(project?.dueDate);
-  const todayObj = parseISODate(today);
-  const isOverdue = !isDone && Boolean(dueObj && todayObj && todayObj > dueObj);
-  const daysOverdue = isOverdue ? countCalendarDaysBetween(project.dueDate, today) : 0;
-  const pctSchedule = isDone ? 100 : Math.min(100, Math.round((daysElapsed / daysTotal) * 100));
-
-  const checklist = project?.checklist || [];
-  const checklistDone = checklist.filter((c) => c.done).length;
-  const checklistTotal = checklist.length;
-  const pctChecklist = checklistTotal > 0 ? Math.round((checklistDone / checklistTotal) * 100) : 0;
-
-  const invoices = project?.invoices || [];
-  const totalServiceNF = invoices.filter((nf) => nf.type === 'servico').reduce((s, nf) => s + (Number(nf.amount) || 0), 0);
-  const totalProductNF = invoices.filter((nf) => nf.type === 'produto').reduce((s, nf) => s + (Number(nf.amount) || 0), 0);
+  const invoices = project.invoices || [];
+  const totalServiceNF = invoices
+    .filter((nf) => nf.type === 'servico')
+    .reduce((s, nf) => s + (Number(nf.amount) || 0), 0);
+  const totalProductNF = invoices
+    .filter((nf) => nf.type === 'produto')
+    .reduce((s, nf) => s + (Number(nf.amount) || 0), 0);
   const totalInvoiced = totalServiceNF + totalProductNF;
   const totalInvoiceTax = invoices.reduce((s, nf) => s + (Number(nf.taxAmount) || 0), 0);
+
+  const today = todayISO();
+  const daysTotal =
+    project.startDate && project.dueDate
+      ? Math.max(1, countCalendarDaysBetween(project.startDate, project.dueDate))
+      : Math.max(1, Number(project.deadlineDays) || 60);
+  const daysElapsed = project.startDate ? countCalendarDaysBetween(project.startDate, today) : 0;
+  const pctSchedule = Math.min(100, Math.round((daysElapsed / daysTotal) * 100));
+  const isOverdue = Boolean(
+    project.dueDate && today > project.dueDate && project.stage !== 'Concluída'
+  );
+  const daysOverdue = isOverdue ? countCalendarDaysBetween(project.dueDate, today) : 0;
+
+  const checklist = project.checklist || [];
+  const checklistTotal = checklist.length;
+  const checklistDone = checklist.filter((c) => c.done).length;
+  const pctChecklist = checklistTotal > 0 ? Math.round((checklistDone / checklistTotal) * 100) : 0;
 
   return {
     baseSale,
@@ -371,33 +370,34 @@ function calcProjectMetrics(project) {
     netSale,
     received,
     balanceToReceive,
-    pctReceived,
+    pctReceived: grossSale > 0 ? (received / grossSale) * 100 : 0,
     matActual,
     matForecast,
     eqActual,
     eqForecast,
-    materialEquipForecast,
+    laborTotalBudget,
     laborPaid,
     laborForecast,
     civilLaborPaid,
     actualCosts,
+    pctActualCosts: grossSale > 0 ? (actualCosts / grossSale) * 100 : 0,
+    materialEquipForecast,
     forecastCosts,
     totalCosts,
-    pctActualCosts,
-    pctTotalCosts,
-    pctCivilMdo,
-    daysElapsed,
-    daysTotal,
-    daysOverdue,
-    isOverdue,
-    pctSchedule,
-    checklistDone,
-    checklistTotal,
-    pctChecklist,
+    pctTotalCosts: grossSale > 0 ? (totalCosts / grossSale) * 100 : 0,
+    pctCivilMdo: grossSale > 0 ? (civilLaborPaid / grossSale) * 100 : 0,
     totalServiceNF,
     totalProductNF,
     totalInvoiced,
-    totalInvoiceTax
+    totalInvoiceTax,
+    daysTotal,
+    daysElapsed,
+    pctSchedule,
+    isOverdue,
+    daysOverdue,
+    checklistTotal,
+    checklistDone,
+    pctChecklist
   };
 }
 
@@ -406,36 +406,35 @@ function userCanAccessProject(user, project) {
   if (user.isMaster || user.allProjects) return true;
   const target = normalizeText(user.matchName);
   if (!target) return false;
-  const contractors = Object.values(project?.laborContractors || {});
-  return contractors.some((name) => normalizeText(name).includes(target));
+  const contractors = Object.values(project.laborContractors || {}).map(normalizeText);
+  return contractors.some((c) => c.includes(target));
 }
 
 function createEmptyProject(nickname) {
   const start = todayISO();
-  const due = addCalendarDays(start, 60);
   return {
     id: `obra-${Date.now()}`,
     nickname: nickname || 'Nova Obra Lazertec',
     client: '',
     manager: 'Eng. Roberto',
     address: '',
-    neighborhood: '',
+    neighborhood: 'São Paulo - SP',
     stage: STAGES[0],
     poolType: 'Concreto Armado',
-    dimensions: '',
-    channel: 'Indicação',
+    dimensions: '8,00m x 4,00m x 1,40m',
+    channel: 'Indicação / Site',
     notes: '',
     startDate: start,
-    dueDate: due,
     deadlineDays: 60,
     deadlineType: 'corridos',
+    dueDate: addCalendarDays(start, 60),
     baseSale: 0,
     taxRate: 8,
     saleAdditives: [],
     receipts: [],
-    laborGroups: [...DEFAULT_LABOR_GROUPS],
-    laborBudgets: { 'Obra Civil': 0, Revestimento: 0, 'Montagem Equipamentos': 0 },
-    laborContractors: { 'Obra Civil': '', Revestimento: '', 'Montagem Equipamentos': '' },
+    laborGroups: ['Obra Civil', 'Revestimento', 'Casa de Máquinas'],
+    laborBudgets: { 'Obra Civil': 0, Revestimento: 0, 'Casa de Máquinas': 0 },
+    laborContractors: { 'Obra Civil': '', Revestimento: '', 'Casa de Máquinas': '' },
     laborDates: {},
     laborAdditives: [],
     laborPayments: [],
@@ -443,13 +442,14 @@ function createEmptyProject(nickname) {
     equipment: [],
     materialRequests: [],
     checklist: [
-      { id: `ck-${Date.now()}-1`, stage: 'Pré-Obra', text: 'Conferência de projeto e marcação no terreno', done: false, checker: '', date: '', subitems: [] },
-      { id: `ck-${Date.now()}-2`, stage: 'Estrutura', text: 'Conferência de armação de aço e cobrimento', done: false, checker: '', date: '', subitems: [] },
-      { id: `ck-${Date.now()}-3`, stage: 'Revestimento', text: 'Teste de estanqueidade e regularização', done: false, checker: '', date: '', subitems: [] }
+      { id: `ck-init-1-${Date.now()}`, stage: 'Pré-Obra', text: 'Locação e conferência de gabarito', done: false, checker: '', date: '', subitems: [] },
+      { id: `ck-init-2-${Date.now()}`, stage: 'Estrutura', text: 'Conferência de ferragem dupla e cobrimento', done: false, checker: '', date: '', subitems: [] },
+      { id: `ck-init-3-${Date.now()}`, stage: 'Instalações', text: 'Teste de estanqueidade das tubulações', done: false, checker: '', date: '', subitems: [] },
+      { id: `ck-init-4-${Date.now()}`, stage: 'Revestimento', text: 'Regularização e impermeabilização curada', done: false, checker: '', date: '', subitems: [] }
     ],
     invoices: [],
     andamentoHistorico: [
-      { id: `and-${Date.now()}`, date: start, stage: STAGES[0], description: 'Obra cadastrada no Lazertec ERP' }
+      { id: `and-init-${Date.now()}`, date: start, stage: STAGES[0], description: 'Cadastro inicial da obra no sistema' }
     ],
     attachments: {},
     attachmentFiles: {}
@@ -458,89 +458,156 @@ function createEmptyProject(nickname) {
 
 const INITIAL_PROJECTS = [
   {
-    id: 'obra-alphaville-01',
-    nickname: 'Residência Alphaville 02',
-    client: 'Família Andrade',
+    id: 'obra-jardins-01',
+    nickname: 'Residência Jardins — Família Mendes',
+    client: 'Dr. Carlos Mendes',
     manager: 'Eng. Roberto',
-    address: 'Alameda das Palmeiras, 340',
-    neighborhood: 'Alphaville - Barueri',
-    stage: 'Estrutura / Concreto Armado',
-    poolType: 'Concreto Armado com Borda Infinita',
-    dimensions: '10,0m × 4,5m × 1,40m',
+    address: 'Rua Oscar Freire, 1420',
+    neighborhood: 'Jardins — São Paulo/SP',
+    stage: 'Revestimento e Borda',
+    poolType: 'Concreto Armado c/ Prainha e Spa',
+    dimensions: '10,00m x 4,50m x 1,45m',
     channel: 'Arquiteto Parceiro',
-    notes: 'Inclui prainha integrada, iluminação LED RGB e aquecimento trocador de calor.',
-    startDate: addCalendarDays(todayISO(), -25),
-    dueDate: addCalendarDays(todayISO(), 35),
-    deadlineDays: 60,
+    notes: 'Piscina com borda infinita lateral, iluminação LED RGB e aquecimento trocador de calor.',
+    startDate: '2026-10-15',
+    deadlineDays: 75,
     deadlineType: 'corridos',
+    dueDate: '2026-12-29',
     baseSale: 185000,
     taxRate: 8,
     saleAdditives: [
-      { id: 'sa-1', date: addCalendarDays(todayISO(), -15), type: 'aditivo', reference: 'Cascata embutida inox', amount: 12000 }
+      { id: 'sa-1', date: '2026-11-05', type: 'aditivo', reference: 'Aditivo Banco Hidromassagem Spa', amount: 14500 }
     ],
     receipts: [
-      { id: 'rec-1', date: addCalendarDays(todayISO(), -24), description: 'Sinal Contrato (30%)', amount: 55500 },
-      { id: 'rec-2', date: addCalendarDays(todayISO(), -8), description: 'Parcela Concretagem', amount: 45000 }
+      { id: 'rec-1', date: '2026-10-16', description: 'Sinal Contrato (40%)', amount: 74000 },
+      { id: 'rec-2', date: '2026-11-18', description: 'Conclusão Concretagem (30%)', amount: 55500 },
+      { id: 'rec-3', date: '2026-12-05', description: 'Aditivo Spa + Parcela Impermeabilização', amount: 34500 }
     ],
-    laborGroups: ['Obra Civil', 'Revestimento', 'Montagem Equipamentos'],
-    laborBudgets: { 'Obra Civil': 38000, Revestimento: 14000, 'Montagem Equipamentos': 8500 },
-    laborContractors: { 'Obra Civil': 'Ismael', Revestimento: 'Lucicleuson', 'Montagem Equipamentos': 'Aristeu' },
-    laborDates: {
-      'Obra Civil': { start: addCalendarDays(todayISO(), -24), end: addCalendarDays(todayISO(), 10) }
+    laborGroups: ['Obra Civil', 'Revestimento', 'Casa de Máquinas'],
+    laborBudgets: {
+      'Obra Civil': 34000,
+      Revestimento: 12500,
+      'Casa de Máquinas': 6800
     },
-    laborAdditives: [],
+    laborContractors: {
+      'Obra Civil': 'Ismael',
+      Revestimento: 'Lucicleuson',
+      'Casa de Máquinas': 'Aristeu'
+    },
+    laborDates: {
+      'Obra Civil': { start: '2026-10-18', end: '2026-11-25' },
+      Revestimento: { start: '2026-12-02', end: '2026-12-20' },
+      'Casa de Máquinas': { start: '2026-12-15', end: '2026-12-26' }
+    },
+    laborAdditives: [
+      { id: 'la-1', date: '2026-11-06', group: 'Obra Civil', contractorName: 'Ismael', description: 'Execução banco spa', amount: 2800 }
+    ],
     laborPayments: [
-      { id: 'lp-1', date: addCalendarDays(todayISO(), -14), group: 'Obra Civil', contractorName: 'Ismael', description: 'Medição 01 - Escavação e Fundação', amount: 15000 }
+      { id: 'lp-1', date: '2026-10-30', group: 'Obra Civil', contractorName: 'Ismael', description: 'Medição Escavação e Ferragem', amount: 16000 },
+      { id: 'lp-2', date: '2026-11-22', group: 'Obra Civil', contractorName: 'Ismael', description: 'Medição Concretagem Monolítica', amount: 18000 },
+      { id: 'lp-3', date: '2026-12-10', group: 'Revestimento', contractorName: 'Lucicleuson', description: 'Adiantamento assentamento pastilhas', amount: 6000 }
     ],
     materials: [
-      { id: 'mat-1', date: addCalendarDays(todayISO(), -18), deliveryDate: addCalendarDays(todayISO(), -17), item: 'Aço CA-50 10mm e 8mm (Lote Estrutura)', supplier: 'Gerdau / Casa do Ferro', status: 'Entregue', total: 14200 },
-      { id: 'mat-2', date: addCalendarDays(todayISO(), -5), deliveryDate: addCalendarDays(todayISO(), 2), item: 'Concreto Usinado FCK 35 + Bomba', supplier: 'Polimix', status: 'Comprado Não Entregue', total: 18900 },
-      { id: 'mat-3', date: todayISO(), deliveryDate: '', item: 'Revestimento Hijau 10x10 (68m²)', supplier: 'Palimanan', status: 'A Comprar', total: 16400 }
+      { id: 'mat-1', date: '2026-10-20', deliveryDate: '2026-10-22', item: 'Aço CA-50 10mm e 8mm (Malha Dupla)', supplier: 'Gerdau Comercial', status: 'Entregue', quantity: 1, unitPrice: 11400, total: 11400 },
+      { id: 'mat-2', date: '2026-11-12', deliveryDate: '2026-11-12', item: 'Concreto Usinado FCK 30 Impermeável (28m³)', supplier: 'Polimix Concreto', status: 'Entregue', quantity: 28, unitPrice: 540, total: 15120 },
+      { id: 'mat-3', date: '2026-11-28', deliveryDate: '2026-12-01', item: 'Impermeabilizante Cristalizante + Tela Poliéster', supplier: 'Vedacit / Sika', status: 'Entregue', quantity: 1, unitPrice: 4350, total: 4350 },
+      { id: 'mat-4', date: '', deliveryDate: '', item: 'Rejunte Epóxi Piscina Azul Caribe (18 baldes)', supplier: 'Portobello Shop', status: 'A Comprar', quantity: 18, unitPrice: 195, total: 3510 }
     ],
     equipment: [
-      { id: 'eq-1', date: addCalendarDays(todayISO(), -10), deliveryDate: addCalendarDays(todayISO(), -4), item: 'Filtro + Motobomba 1.5CV + Quadro', supplier: 'Sodramar', status: 'Entregue', total: 6800 },
-      { id: 'eq-2', date: todayISO(), deliveryDate: '', item: 'Trocador de Calor Inverter 60.000 BTU', supplier: 'Nautilus', status: 'A Comprar', total: 11500 }
+      { id: 'eq-1', date: '2026-11-25', deliveryDate: '2026-11-29', item: 'Filtro Jacuzzi 19TP + Motobomba 1CV', supplier: 'Jacuzzi Brasil', status: 'Entregue', quantity: 1, unitPrice: 4890, total: 4890 },
+      { id: 'eq-2', date: '2026-12-04', deliveryDate: '2026-12-18', item: 'Trocador de Calor Inverter 60.000 BTU', supplier: 'Nautilus / Sodramar', status: 'Comprado Não Entregue', quantity: 1, unitPrice: 11200, total: 11200 },
+      { id: 'eq-3', date: '', deliveryDate: '', item: 'Kit 4 Refletores LED RGB Inox + Central Wi-Fi', supplier: 'Sodramar', status: 'A Comprar', quantity: 1, unitPrice: 2650, total: 2650 }
     ],
     materialRequests: [],
     checklist: [
+      { id: 'ck-1', stage: 'Pré-Obra', text: 'Gabarito, níveis e esquadro conferidos', done: true, checker: 'Eng. Roberto', date: '2026-10-18', subitems: [] },
+      { id: 'ck-2', stage: 'Estrutura', text: 'Armadura dupla e espaçadores antes da concretagem', done: true, checker: 'Eng. Roberto', date: '2026-11-11', subitems: [] },
+      { id: 'ck-3', stage: 'Instalações', text: 'Teste de pressão hidrostática (4 kgf/cm²)', done: true, checker: 'Aristeu', date: '2026-11-26', subitems: [] },
       {
-        id: 'ck-1',
-        stage: 'Pré-Obra',
-        text: 'Gabarito e conferência de níveis',
-        done: true,
-        checker: 'Eng. Roberto',
-        date: addCalendarDays(todayISO(), -23),
-        subitems: [
-          { id: 'sub-1', text: 'Nível de referência em relação à varanda', done: true, checker: 'Eng. Roberto', date: addCalendarDays(todayISO(), -23) }
-        ]
-      },
-      {
-        id: 'ck-2',
-        stage: 'Estrutura',
-        text: 'Conferência de ferragem dupla e espaçadores',
-        done: true,
-        checker: 'Ismael',
-        date: addCalendarDays(todayISO(), -10),
-        subitems: []
-      },
-      {
-        id: 'ck-3',
+        id: 'ck-4',
         stage: 'Revestimento',
-        text: 'Impermeabilização flexível 4 demãos + teste 72h',
+        text: 'Assentamento de pastilhas e borda atérmica',
         done: false,
         checker: '',
         date: '',
         subitems: [
-          { id: 'sub-2', text: 'Reforço de tela poliéster nos cantos e ralos', done: false, checker: '', date: '' }
+          { id: 'sub-1', text: 'Conferir alinhamento da linha d’água', done: true, checker: 'Lucicleuson', date: '2026-12-08' },
+          { id: 'sub-2', text: 'Aplicar rejunte epóxi nas paredes e fundo', done: false, checker: '', date: '' }
         ]
       }
     ],
     invoices: [
-      { id: 'nf-1', date: addCalendarDays(todayISO(), -20), type: 'servico', number: 'NFS-1042', description: 'Serviços de Engenharia - Etapa 1', amount: 55500, taxAmount: 4440, attachment: '' }
+      { id: 'nf-1', date: '2026-10-17', type: 'servico', number: 'NFS-1042', description: '1ª Medição Engenharia e Execução', amount: 74000, taxAmount: 5920, attachment: '' },
+      { id: 'nf-2', date: '2026-11-19', type: 'servico', number: 'NFS-1089', description: '2ª Medição Estrutura Concreto Armado', amount: 55500, taxAmount: 4440, attachment: '' }
     ],
     andamentoHistorico: [
-      { id: 'and-2', date: addCalendarDays(todayISO(), -6), stage: 'Estrutura / Concreto Armado', description: 'Armação das paredes concluída, aguardando concretagem' },
-      { id: 'and-1', date: addCalendarDays(todayISO(), -24), stage: 'Escavação & Fundação', description: 'Escavação mecanizada e lastro de brita finalizados' }
+      { id: 'and-1', date: '2026-12-11', stage: 'Revestimento e Borda', description: 'Iniciado assentamento de pastilhas na prainha e paredes laterais' },
+      { id: 'and-2', date: '2026-11-29', stage: 'Impermeabilização', description: 'Concluída 4ª demão cruzada de impermeabilizante e teste de lâmina d’água' },
+      { id: 'and-3', date: '2026-11-12', stage: 'Concretagem', description: 'Concretagem monolítica fundo e paredes concluída sem juntas frias' }
+    ],
+    attachments: {},
+    attachmentFiles: {}
+  },
+  {
+    id: 'obra-mooca-02',
+    nickname: 'Cobertura Mooca — Sr. Henrique',
+    client: 'Henrique Vasconcelos',
+    manager: 'Eng. Roberto',
+    address: 'Rua da Mooca, 2890',
+    neighborhood: 'Mooca — São Paulo/SP',
+    stage: 'Hidráulica e Elétrica',
+    poolType: 'Piscina Elevada Concreto Armado c/ Visor',
+    dimensions: '6,50m x 3,20m x 1,30m',
+    channel: 'Instagram @lazertec.piscinas',
+    notes: 'Obra em cobertura com acesso por içamento e tratamento acústico na casa de máquinas.',
+    startDate: '2026-11-10',
+    deadlineDays: 55,
+    deadlineType: 'corridos',
+    dueDate: '2027-01-04',
+    baseSale: 138000,
+    taxRate: 8,
+    saleAdditives: [],
+    receipts: [
+      { id: 'rec-m1', date: '2026-11-10', description: 'Entrada Contrato', amount: 55200 },
+      { id: 'rec-m2', date: '2026-12-03', description: 'Parcela Estrutura', amount: 41400 }
+    ],
+    laborGroups: ['Obra Civil', 'Revestimento', 'Casa de Máquinas'],
+    laborBudgets: {
+      'Obra Civil': 26000,
+      Revestimento: 9500,
+      'Casa de Máquinas': 5500
+    },
+    laborContractors: {
+      'Obra Civil': 'Nino',
+      Revestimento: 'Lucicleuson',
+      'Casa de Máquinas': 'Aristeu'
+    },
+    laborDates: {
+      'Obra Civil': { start: '2026-11-12', end: '2026-12-12' },
+      Revestimento: { start: '2026-12-18', end: '2026-12-30' },
+      'Casa de Máquinas': { start: '2026-12-20', end: '2027-01-02' }
+    },
+    laborAdditives: [],
+    laborPayments: [
+      { id: 'lp-m1', date: '2026-11-28', group: 'Obra Civil', contractorName: 'Nino', description: '1ª Quinzena Formas e Ferragem', amount: 13000 }
+    ],
+    materials: [
+      { id: 'mat-m1', date: '2026-11-14', deliveryDate: '2026-11-16', item: 'Tubulação PVC Soldável 50mm Tigre + Conexões', supplier: 'Telhanorte Pro', status: 'Entregue', quantity: 1, unitPrice: 3200, total: 3200 },
+      { id: 'mat-m2', date: '', deliveryDate: '', item: 'Revestimento Hijau Natural 10x10 (34m²)', supplier: 'Palimanan', status: 'A Comprar', quantity: 34, unitPrice: 280, total: 9520 }
+    ],
+    equipment: [
+      { id: 'eq-m1', date: '2026-12-02', deliveryDate: '2026-12-15', item: 'Gerador de Cloro a Base de Sal + Motobomba', supplier: 'Nautilus', status: 'Comprado Não Entregue', quantity: 1, unitPrice: 6450, total: 6450 }
+    ],
+    materialRequests: [],
+    checklist: [
+      { id: 'ck-m1', stage: 'Estrutura', text: 'Reforço estrutural laje e pilares de apoio', done: true, checker: 'Eng. Roberto', date: '2026-11-27', subitems: [] },
+      { id: 'ck-m2', stage: 'Instalações', text: 'Ralos de fundo anti-aprisionamento instalados', done: false, checker: '', date: '', subitems: [] }
+    ],
+    invoices: [
+      { id: 'nf-m1', date: '2026-11-11', type: 'servico', number: 'NFS-1071', description: 'Sinal Obra Cobertura Mooca', amount: 55200, taxAmount: 4416, attachment: '' }
+    ],
+    andamentoHistorico: [
+      { id: 'and-m1', date: '2026-12-09', stage: 'Hidráulica e Elétrica', description: 'Passagem de tubulação de sucção, retorno e eletrodutos dos refletores' }
     ],
     attachments: {},
     attachmentFiles: {}
@@ -550,162 +617,155 @@ const INITIAL_PROJECTS = [
 const INITIAL_CONTRACTOR_LEDGER_PAYMENTS = [];
 
 // ============================================================================
-// COMPONENTES DE UI REUTILIZÁVEIS (BLOCOS COMPACTÁVEIS, ANÉIS, KPIS, MODAIS)
+// COMPONENTES DE UI REUTILIZÁVEIS (BLOCO RETRÁTIL, ANÉIS, 9 KPIs, MODAIS)
 // ============================================================================
 function CollapsibleBlock({
   title,
   icon: Icon,
   iconClassName = 'text-[#0050A5]',
   darkHeader = false,
-  className = '',
-  bodyClassName = 'p-2.5',
+  defaultCollapsed = false,
   rightContent = null,
-  defaultOpen = true,
+  bodyClassName = 'p-2.5',
+  className = '',
   children
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+
   return (
-    <div className={`bg-white border border-slate-300 rounded-lg overflow-hidden shadow-xs ${className}`}>
+    <div className={`bg-white border border-slate-300 rounded-xl overflow-hidden shadow-xs ${className}`}>
       <div
-        className={`px-2.5 py-1.5 flex items-center justify-between gap-2 border-b ${
+        className={`px-3 py-2 flex items-center justify-between gap-2 border-b ${
           darkHeader
             ? 'bg-[#041028] text-white border-slate-800'
-            : 'bg-slate-50 text-slate-900 border-slate-200'
+            : 'bg-slate-50 text-[#041028] border-slate-200'
         }`}
       >
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setCollapsed((v) => !v)}
           className="flex items-center gap-1.5 text-left min-w-0 flex-1 cursor-pointer"
         >
           <span
-            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border ${
+            className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
               darkHeader
-                ? 'border-cyan-400/50 bg-white/10 text-cyan-300'
+                ? 'border-white/30 bg-white/10 text-cyan-300'
                 : 'border-slate-300 bg-white text-[#0050A5]'
             }`}
           >
-            {open ? <Minus className="w-2.5 h-2.5" /> : <Plus className="w-2.5 h-2.5" />}
+            {collapsed ? <Plus className="w-3 h-3" /> : <Minus className="w-3 h-3" />}
           </span>
-          {Icon && <Icon className={`w-3.5 h-3.5 shrink-0 ${darkHeader ? 'text-[#00A2C9]' : iconClassName}`} />}
+          {Icon && <Icon className={`w-3.5 h-3.5 shrink-0 ${iconClassName}`} />}
           <span className="text-xs font-black truncate">{title}</span>
         </button>
         {rightContent && <div className="shrink-0">{rightContent}</div>}
       </div>
-      {open && <div className={bodyClassName}>{children}</div>}
+      {!collapsed && <div className={bodyClassName}>{children}</div>}
     </div>
   );
 }
 
-function MiniRing({ pct, color = '#0050A5', label, sublabel }) {
-  const clamped = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+function MiniRing({ pct = 0, color = '#0050A5', label = '', sublabel = '' }) {
+  const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
   const r = 18;
-  const c = 2 * Math.PI * r;
-  const offset = c - (clamped / 100) * c;
+  const circ = 2 * Math.PI * r;
+  const offset = circ - (clamped / 100) * circ;
+
   return (
     <div className="flex flex-col items-center">
       <div className="relative w-11 h-11 flex items-center justify-center">
         <svg className="w-11 h-11 -rotate-90" viewBox="0 0 44 44">
-          <circle cx="22" cy="22" r={r} fill="none" stroke="#e2e8f0" strokeWidth="4.5" />
+          <circle cx="22" cy="22" r={r} fill="none" stroke="#e2e8f0" strokeWidth="4" />
           <circle
             cx="22"
             cy="22"
             r={r}
             fill="none"
             stroke={color}
-            strokeWidth="4.5"
-            strokeDasharray={c}
+            strokeWidth="4"
+            strokeDasharray={circ}
             strokeDashoffset={offset}
             strokeLinecap="round"
           />
         </svg>
-        <span className="absolute text-[10px] font-black text-slate-900">{clamped}%</span>
+        <span className="absolute text-[9.5px] font-black text-slate-900">{Math.round(clamped)}%</span>
       </div>
-      <span className="text-[9.5px] font-black text-slate-800 mt-0.5 leading-tight">{label}</span>
-      {sublabel && <span className="text-[8.5px] font-semibold text-slate-500 leading-tight">{sublabel}</span>}
+      <div className="text-[10px] font-black text-slate-800 mt-0.5 leading-tight">{label}</div>
+      {sublabel && <div className="text-[9px] text-slate-500 leading-tight">{sublabel}</div>}
     </div>
   );
 }
 
-function KpiStrip({ metrics, onOpenDrillDown, isOverview }) {
-  const projectedBalance = metrics.netSale - metrics.totalCosts;
-  const marginPct = metrics.grossSale > 0 ? (projectedBalance / metrics.grossSale) * 100 : 0;
-
+function KpiStrip({ metrics, onOpenDrillDown, isOverview = false }) {
   const cards = [
     {
       key: 'grossSale',
-      label: 'Venda Bruta',
-      value: formatCompactBRL(metrics.grossSale),
-      sub: `Líq. ${formatCompactBRL(metrics.netSale)}`,
-      tone: 'border-blue-300 bg-blue-50/70 text-[#0050A5]'
+      label: isOverview ? 'Venda Bruta Carteira' : 'Venda Bruta',
+      value: formatBRL(metrics.grossSale),
+      sub: `Líq.: ${formatCompactBRL(metrics.netSale)}`,
+      tone: 'border-blue-300 bg-white text-[#041028]'
     },
     {
       key: 'received',
       label: 'Recebido',
-      value: formatCompactBRL(metrics.received),
-      sub: `${(metrics.pctReceived || 0).toFixed(0)}% da venda`,
-      tone: 'border-emerald-300 bg-emerald-50/70 text-emerald-800'
+      value: formatBRL(metrics.received),
+      sub: `${metrics.pctReceived.toFixed(0)}% da venda`,
+      tone: 'border-emerald-300 bg-emerald-50/60 text-emerald-950'
     },
     {
       key: 'balanceToReceive',
-      label: 'A Receber',
-      value: formatCompactBRL(metrics.balanceToReceive),
-      sub: 'Saldo clientes',
-      tone: 'border-cyan-300 bg-cyan-50/70 text-[#007B9E]'
+      label: 'Saldo a Receber',
+      value: formatBRL(metrics.balanceToReceive),
+      sub: 'A faturar/receber',
+      tone: 'border-cyan-300 bg-cyan-50/60 text-cyan-950'
     },
     {
       key: 'actualCosts',
-      label: 'Custos Atuais',
-      value: formatCompactBRL(metrics.actualCosts),
-      sub: `${(metrics.pctActualCosts || 0).toFixed(0)}% da venda`,
-      tone: 'border-rose-300 bg-rose-50/70 text-rose-800'
+      label: 'Custos Realizados',
+      value: formatBRL(metrics.actualCosts),
+      sub: `${metrics.pctActualCosts.toFixed(0)}% da venda`,
+      tone: 'border-rose-300 bg-rose-50/60 text-rose-950'
     },
     {
       key: 'materialEquipForecast',
       label: 'Prev. Mat/Equip',
-      value: formatCompactBRL(metrics.materialEquipForecast),
-      sub: 'Itens A Comprar',
-      tone: 'border-amber-300 bg-amber-50/70 text-amber-900'
+      value: formatBRL(metrics.materialEquipForecast),
+      sub: 'A Comprar',
+      tone: 'border-amber-300 bg-amber-50/60 text-amber-950'
     },
     {
       key: 'laborForecast',
-      label: 'Prev. Mão Obra',
-      value: formatCompactBRL(metrics.laborForecast),
+      label: 'Prev. Mão de Obra',
+      value: formatBRL(metrics.laborForecast),
       sub: 'Saldo empreiteiros',
-      tone: 'border-amber-300 bg-amber-50/70 text-amber-900'
+      tone: 'border-amber-300 bg-amber-50/60 text-amber-950'
     },
     {
       key: 'totalCosts',
-      label: 'Total Custos',
-      value: formatCompactBRL(metrics.totalCosts),
-      sub: `${(metrics.pctTotalCosts || 0).toFixed(0)}% da venda`,
-      tone: 'border-slate-300 bg-slate-100 text-slate-900'
+      label: 'Custo Total Proj.',
+      value: formatBRL(metrics.totalCosts),
+      sub: `${metrics.pctTotalCosts.toFixed(0)}% da venda`,
+      tone: 'border-slate-300 bg-white text-slate-950'
     },
     {
-      key: 'projectedBalance',
-      label: 'Resultado Proj.',
-      value: formatCompactBRL(projectedBalance),
-      sub: `Margem ${marginPct.toFixed(1)}%`,
-      tone:
-        projectedBalance >= 0
-          ? 'border-emerald-400 bg-emerald-100/70 text-emerald-900'
-          : 'border-rose-400 bg-rose-100/80 text-rose-900'
+      key: 'civilMdo',
+      label: 'MDO Civil Paga',
+      value: formatBRL(metrics.civilLaborPaid),
+      sub: `${metrics.pctCivilMdo.toFixed(1)}% da venda`,
+      tone: 'border-indigo-300 bg-indigo-50/50 text-indigo-950'
     },
     {
       key: 'schedule',
-      label: isOverview ? 'Prazo Médio' : 'Prazo Obra',
-      value: `${Math.round(metrics.pctSchedule || 0)}%`,
+      label: isOverview ? 'Prazo Médio' : 'Prazo da Obra',
+      value: `${Math.round(metrics.pctSchedule)}%`,
       sub: isOverview
-        ? metrics.overdueCount > 0
-          ? `${metrics.overdueCount} atrasada(s)`
-          : 'Em dia'
+        ? `${metrics.overdueCount || 0} obra(s) atrasada(s)`
         : metrics.isOverdue
-        ? `+${metrics.daysOverdue}d atraso`
+        ? `Atraso +${metrics.daysOverdue}d`
         : `${metrics.daysElapsed}d / ${metrics.daysTotal}d`,
-      tone:
-        (isOverview ? metrics.overdueCount > 0 : metrics.isOverdue)
-          ? 'border-rose-400 bg-rose-50 text-rose-800'
-          : 'border-blue-300 bg-white text-[#041028]'
+      tone: metrics.isOverdue || (isOverview && metrics.overdueCount > 0)
+        ? 'border-rose-400 bg-rose-100/70 text-rose-950'
+        : 'border-slate-300 bg-white text-[#0050A5]'
     }
   ];
 
@@ -716,12 +776,12 @@ function KpiStrip({ metrics, onOpenDrillDown, isOverview }) {
           key={c.key}
           type="button"
           onClick={() => onOpenDrillDown && onOpenDrillDown(c.key)}
-          className={`text-left rounded-lg border px-2 py-1.5 transition hover:shadow-sm hover:scale-[1.01] cursor-pointer ${c.tone}`}
-          title="Clique para abrir o detalhamento (Drill-Down)"
+          className={`text-left border rounded-lg p-2 shadow-xs hover:ring-2 hover:ring-[#0050A5]/30 transition cursor-pointer ${c.tone}`}
+          title="Clique para detalhar"
         >
-          <div className="text-[9.5px] font-bold uppercase tracking-tight opacity-80 truncate">{c.label}</div>
-          <div className="text-xs sm:text-sm font-black leading-tight mt-0.5 truncate">{c.value}</div>
-          <div className="text-[9px] font-semibold opacity-80 truncate">{c.sub}</div>
+          <div className="text-[9.5px] font-bold uppercase tracking-tight opacity-75 truncate">{c.label}</div>
+          <div className="text-xs sm:text-[13px] font-black truncate mt-0.5">{c.value}</div>
+          <div className="text-[9px] font-semibold opacity-75 truncate">{c.sub}</div>
         </button>
       ))}
     </div>
@@ -730,20 +790,19 @@ function KpiStrip({ metrics, onOpenDrillDown, isOverview }) {
 
 function DrillDownModal({ metricKey, projects, singleProject, onClose, onJumpToProjectTab }) {
   const scope = singleProject ? [singleProject] : projects;
-
   const titles = {
     grossSale: 'Detalhamento — Venda Bruta',
     received: 'Detalhamento — Recebimentos',
     balanceToReceive: 'Detalhamento — Saldo a Receber',
     actualCosts: 'Detalhamento — Custos Realizados',
     materialEquipForecast: 'Detalhamento — Previsão Materiais e Equipamentos (A Comprar)',
-    laborForecast: 'Detalhamento — Previsão Saldo de Mão de Obra',
-    totalCosts: 'Detalhamento — Total de Custos (Atual + Previsto)',
-    projectedBalance: 'Detalhamento — Resultado Projetado por Obra',
+    laborForecast: 'Detalhamento — Saldo Previsão Mão de Obra',
+    totalCosts: 'Detalhamento — Custo Total Projetado',
+    civilMdo: 'Detalhamento — Mão de Obra Civil Paga',
     schedule: 'Detalhamento — Prazos das Obras'
   };
 
-  const targetTabByMetric = {
+  const tabMap = {
     grossSale: 'venda',
     received: 'venda',
     balanceToReceive: 'venda',
@@ -751,7 +810,7 @@ function DrillDownModal({ metricKey, projects, singleProject, onClose, onJumpToP
     materialEquipForecast: 'materiais',
     laborForecast: 'mdo',
     totalCosts: 'dre',
-    projectedBalance: 'dre',
+    civilMdo: 'mdo',
     schedule: 'cadastro'
   };
 
@@ -760,49 +819,44 @@ function DrillDownModal({ metricKey, projects, singleProject, onClose, onJumpToP
       <div className="bg-white rounded-xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden border border-slate-300">
         <div className="px-3.5 py-2.5 bg-[#041028] text-white flex items-center justify-between gap-2">
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">Drill-Down Gerencial</div>
+            <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">Rastreabilidade Financeira</div>
             <h3 className="text-xs sm:text-sm font-black">{titles[metricKey] || 'Detalhamento'}</h3>
           </div>
           <button type="button" onClick={onClose} className="text-slate-300 hover:text-white p-1">
             <X className="w-4 h-4" />
           </button>
         </div>
-
-        <div className="p-3 overflow-y-auto flex-1 space-y-2">
+        <div className="p-2.5 overflow-y-auto flex-1 divide-y divide-slate-200 text-xs">
           {scope.map((p) => {
             const m = calcProjectMetrics(p);
-            const projected = m.netSale - m.totalCosts;
-            const valueMap = {
+            const valMap = {
               grossSale: formatBRL(m.grossSale),
-              received: `${formatBRL(m.received)} (${m.pctReceived.toFixed(0)}%)`,
+              received: formatBRL(m.received),
               balanceToReceive: formatBRL(m.balanceToReceive),
               actualCosts: formatBRL(m.actualCosts),
               materialEquipForecast: formatBRL(m.materialEquipForecast),
               laborForecast: formatBRL(m.laborForecast),
               totalCosts: formatBRL(m.totalCosts),
-              projectedBalance: formatBRL(projected),
-              schedule: `${m.pctSchedule}% (${formatDateBR(p.dueDate)})`
+              civilMdo: formatBRL(m.civilLaborPaid),
+              schedule: `${m.pctSchedule}% (${m.daysElapsed}d / ${m.daysTotal}d)`
             };
-
             return (
-              <div key={p.id} className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs font-black text-[#041028] truncate">{p.nickname}</div>
-                  <div className="text-[10.5px] text-slate-600 truncate">
-                    {p.client || 'Sem cliente'} • {p.stage}
-                  </div>
+              <div key={p.id} className="py-2 flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-black text-slate-900">{p.nickname}</div>
+                  <div className="text-[10.5px] text-slate-500">{p.stage} • Prazo: {formatDateBR(p.dueDate)}</div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs font-black text-[#0050A5]">{valueMap[metricKey]}</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-black text-[#0050A5]">{valMap[metricKey]}</span>
                   <button
                     type="button"
                     onClick={() => {
-                      onJumpToProjectTab(p.id, targetTabByMetric[metricKey] || 'onepage');
                       onClose();
+                      onJumpToProjectTab(p.id, tabMap[metricKey] || 'onepage');
                     }}
-                    className="text-[10.5px] font-black bg-[#0050A5] hover:bg-[#003f82] text-white px-2.5 py-1 rounded flex items-center gap-1"
+                    className="text-[10.5px] font-black bg-slate-100 hover:bg-blue-50 text-[#0050A5] border border-slate-300 px-2 py-1 rounded"
                   >
-                    Abrir <ChevronRight className="w-3 h-3" />
+                    Abrir →
                   </button>
                 </div>
               </div>
@@ -815,25 +869,41 @@ function DrillDownModal({ metricKey, projects, singleProject, onClose, onJumpToP
 }
 
 function AttachmentPreviewModal({ docInfo, onClose, onAttachFile }) {
-  const src = docInfo?.fileData?.dataUrl || docInfo?.fileData?.blobUrl || '';
-  const type = docInfo?.fileData?.type || '';
-  const isImage = type.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(docInfo?.name || '');
-  const isPdf = type === 'application/pdf' || /\.pdf$/i.test(docInfo?.name || '');
+  if (!docInfo) return null;
+  const src = docInfo.fileData?.dataUrl || docInfo.fileData?.blobUrl || '';
+  const isImage =
+    /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(docInfo.name || '') ||
+    String(docInfo.fileData?.type || '').startsWith('image/');
+  const isPdf =
+    /\.pdf$/i.test(docInfo.name || '') || docInfo.fileData?.type === 'application/pdf';
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-white rounded-xl w-full max-w-3xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden border border-slate-300">
+      <div className="bg-white rounded-xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-300">
         <div className="px-3.5 py-2.5 bg-[#041028] text-white flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase text-cyan-300">{docInfo?.label || 'Anexo'}</div>
-            <div className="text-xs sm:text-sm font-black truncate">{docInfo?.name || 'Documento'}</div>
+            <div className="text-[10px] font-bold uppercase text-cyan-300">{docInfo.label}</div>
+            <h3 className="text-xs sm:text-sm font-black truncate">{docInfo.name}</h3>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            {onAttachFile && docInfo.field && (
+              <label className="text-[11px] font-black bg-[#007B9E] hover:bg-[#006482] text-white px-2.5 py-1 rounded cursor-pointer">
+                Trocar Arquivo
+                <input
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => {
+                    onAttachFile(docInfo.field, e);
+                    onClose();
+                  }}
+                />
+              </label>
+            )}
             {src && (
               <a
                 href={src}
-                download={docInfo?.name || 'arquivo'}
-                className="text-[11px] font-black bg-[#007B9E] hover:bg-[#006482] text-white px-2.5 py-1 rounded flex items-center gap-1"
+                download={docInfo.name || 'documento'}
+                className="text-[11px] font-black bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded flex items-center gap-1"
               >
                 <Download className="w-3.5 h-3.5" /> Baixar
               </a>
@@ -843,47 +913,30 @@ function AttachmentPreviewModal({ docInfo, onClose, onAttachFile }) {
             </button>
           </div>
         </div>
-
-        <div className="p-3 overflow-auto flex-1 bg-slate-100 flex items-center justify-center min-h-[300px]">
-          {src ? (
-            isImage ? (
-              <img src={src} alt={docInfo?.name} className="max-w-full max-h-[68vh] rounded shadow" />
-            ) : isPdf ? (
-              <iframe src={src} title={docInfo?.name} className="w-full h-[68vh] rounded bg-white border border-slate-300" />
-            ) : (
-              <div className="text-center space-y-2 p-6 bg-white rounded-lg border border-slate-200">
-                <FileText className="w-10 h-10 text-[#0050A5] mx-auto" />
-                <div className="text-xs font-black text-slate-900">{docInfo?.name}</div>
-                <p className="text-[11px] text-slate-600">Pré-visualização direta indisponível para este formato.</p>
-                <a
-                  href={src}
-                  download={docInfo?.name}
-                  className="inline-flex items-center gap-1 text-xs font-black bg-[#0050A5] text-white px-3 py-1.5 rounded"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" /> Baixar / Abrir Arquivo
-                </a>
-              </div>
-            )
-          ) : (
-            <div className="text-center space-y-2.5 p-6 bg-white rounded-lg border border-slate-200 max-w-md">
-              <Paperclip className="w-9 h-9 text-slate-400 mx-auto" />
-              <div className="text-xs font-black text-slate-900">{docInfo?.name}</div>
+        <div className="p-3 flex-1 overflow-auto bg-slate-100 flex items-center justify-center min-h-[280px]">
+          {!src ? (
+            <div className="text-center space-y-2 max-w-sm">
+              <FileText className="w-10 h-10 text-slate-400 mx-auto" />
+              <div className="text-xs font-black text-slate-800">{docInfo.name}</div>
               <p className="text-[11px] text-slate-600">
-                Apenas o nome do arquivo está salvo (arquivos acima de 3 MB não ficam em cache local). Reanexe abaixo para visualizar.
+                Pré-visualização indisponível para arquivo grande ou enviado de outro aparelho. Clique em <strong>Trocar Arquivo</strong> para reanexar neste dispositivo.
               </p>
-              {onAttachFile && docInfo?.field && (
-                <label className="inline-block text-xs font-black bg-[#0050A5] text-white px-3 py-1.5 rounded cursor-pointer">
-                  Reanexar Arquivo
-                  <input
-                    type="file"
-                    className="hidden"
-                    onChange={(e) => {
-                      onAttachFile(docInfo.field, e);
-                      onClose();
-                    }}
-                  />
-                </label>
-              )}
+            </div>
+          ) : isImage ? (
+            <img src={src} alt={docInfo.name} className="max-w-full max-h-[72vh] object-contain rounded shadow" />
+          ) : isPdf ? (
+            <iframe src={src} title={docInfo.name} className="w-full h-[72vh] rounded border border-slate-300 bg-white" />
+          ) : (
+            <div className="text-center space-y-2">
+              <FileText className="w-10 h-10 text-[#0050A5] mx-auto" />
+              <div className="text-xs font-black text-slate-900">{docInfo.name}</div>
+              <a
+                href={src}
+                download={docInfo.name}
+                className="inline-flex items-center gap-1 text-xs font-black bg-[#0050A5] text-white px-3 py-1.5 rounded"
+              >
+                <Download className="w-3.5 h-3.5" /> Baixar Arquivo
+              </a>
             </div>
           )}
         </div>
@@ -893,45 +946,102 @@ function AttachmentPreviewModal({ docInfo, onClose, onAttachFile }) {
 }
 
 // ============================================================================
-// ABA 5 E 6: MATERIAIS & EQUIPAMENTOS (STATUS PADRONIZADOS, FILTROS E WHATSAPP)
+// ABA 5 E 6: MATERIAIS & EQUIPAMENTOS (QTD, VALOR TOTAL, ORDENAÇÃO E FILTROS)
 // ============================================================================
 function TabSupplyItems({ project, updateProject, field, title }) {
   const items = project[field] || [];
-  const [purchaseDate, setPurchaseDate] = useState(todayISO());
+  const [purchaseDate, setPurchaseDate] = useState('');
   const [deliveryDate, setDeliveryDate] = useState('');
   const [itemName, setItemName] = useState('');
   const [supplier, setSupplier] = useState('');
   const [status, setStatus] = useState(ITEM_STATUSES[0]);
-  const [total, setTotal] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [unitPrice, setUnitPrice] = useState('');
 
-  // Filtros da tabela
+  // Filtros e ordenação da tabela
   const [statusFilter, setStatusFilter] = useState('todos'); // 'todos' | 'comprado_entregue' | 'a_comprar'
   const [supplierFilter, setSupplierFilter] = useState('__todos__');
+  const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
   const [copiedFeedback, setCopiedFeedback] = useState(false);
+
+  const getItemQty = (it) => {
+    const q = Number(it.quantity);
+    return Number.isFinite(q) && q > 0 ? q : 1;
+  };
+
+  const getItemUnitPrice = (it) => {
+    if (it.unitPrice !== undefined && it.unitPrice !== null && it.unitPrice !== '') {
+      return Number(it.unitPrice) || 0;
+    }
+    const q = getItemQty(it);
+    return q > 0 ? (Number(it.total) || 0) / q : 0;
+  };
+
+  const getItemTotal = (it) => {
+    if (it.unitPrice !== undefined && it.unitPrice !== null && it.unitPrice !== '') {
+      return getItemQty(it) * (Number(it.unitPrice) || 0);
+    }
+    return Number(it.total) || 0;
+  };
+
+  const draftQty = Math.max(0, parseFloat(quantity) || 0);
+  const draftUnit = Math.max(0, parseFloat(unitPrice) || 0);
+  const draftTotal = draftQty * draftUnit;
 
   const handleAdd = (e) => {
     e.preventDefault();
     if (!itemName.trim()) return;
+    const qtyVal = parseFloat(quantity) > 0 ? parseFloat(quantity) : 1;
+    const unitVal = parseFloat(unitPrice) || 0;
+    const totalVal = Number((qtyVal * unitVal).toFixed(2));
     const newItem = {
       id: `${field}-${Date.now()}`,
-      date: purchaseDate || todayISO(),
+      date: purchaseDate || '',
       deliveryDate: deliveryDate || '',
       item: itemName.trim(),
       supplier: supplier.trim(),
       status,
-      total: parseFloat(total) || 0
+      quantity: qtyVal,
+      unitPrice: unitVal,
+      total: totalVal
     };
     updateProject({ [field]: [newItem, ...items] });
     setItemName('');
     setSupplier('');
+    setPurchaseDate('');
     setDeliveryDate('');
-    setTotal('');
+    setQuantity('1');
+    setUnitPrice('');
   };
 
   const updateItemField = (id, key, value) => {
     updateProject({
-      [field]: items.map((i) => (i.id === id ? { ...i, [key]: value } : i))
+      [field]: items.map((i) => {
+        if (i.id !== id) return i;
+        const updated = { ...i, [key]: value };
+        if (key === 'quantity' || key === 'unitPrice') {
+          const q = key === 'quantity' ? (Number(value) || 0) : getItemQty(i);
+          const u = key === 'unitPrice' ? (Number(value) || 0) : getItemUnitPrice(i);
+          updated.quantity = q;
+          updated.unitPrice = u;
+          updated.total = Number((q * u).toFixed(2));
+        }
+        return updated;
+      })
     });
+  };
+
+  const handleSort = (key) => {
+    setSortConfig((prev) => {
+      if (prev.key !== key) return { key, direction: 'asc' };
+      if (prev.direction === 'asc') return { key, direction: 'desc' };
+      return { key: null, direction: 'asc' };
+    });
+  };
+
+  const renderSortIndicator = (key) => {
+    if (sortConfig.key !== key) return <span className="text-slate-400 ml-0.5">↕</span>;
+    return <span className="text-[#0050A5] ml-0.5">{sortConfig.direction === 'asc' ? '↑' : '↓'}</span>;
   };
 
   const supplierOptions = useMemo(() => {
@@ -949,7 +1059,7 @@ function TabSupplyItems({ project, updateProject, field, title }) {
   }, [items]);
 
   const filteredItems = useMemo(() => {
-    return items.filter((i) => {
+    const filtered = items.filter((i) => {
       if (statusFilter === 'comprado_entregue' && i.status === 'A Comprar') return false;
       if (statusFilter === 'a_comprar' && i.status !== 'A Comprar') return false;
       if (supplierFilter === '__sem_fornecedor__') {
@@ -959,13 +1069,29 @@ function TabSupplyItems({ project, updateProject, field, title }) {
       }
       return true;
     });
-  }, [items, statusFilter, supplierFilter]);
 
-  const totalActual = items.filter((i) => i.status !== 'A Comprar').reduce((s, i) => s + (Number(i.total) || 0), 0);
-  const totalForecast = items.filter((i) => i.status === 'A Comprar').reduce((s, i) => s + (Number(i.total) || 0), 0);
+    if (!sortConfig.key) return filtered;
+
+    const dir = sortConfig.direction === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      if (sortConfig.key === 'supplier') {
+        return String(a.supplier || '').localeCompare(String(b.supplier || ''), 'pt-BR') * dir;
+      }
+      if (sortConfig.key === 'status') {
+        return String(a.status || '').localeCompare(String(b.status || ''), 'pt-BR') * dir;
+      }
+      if (sortConfig.key === 'total') {
+        return (getItemTotal(a) - getItemTotal(b)) * dir;
+      }
+      return 0;
+    });
+  }, [items, statusFilter, supplierFilter, sortConfig]);
+
+  const totalActual = items.filter((i) => i.status !== 'A Comprar').reduce((s, i) => s + getItemTotal(i), 0);
+  const totalForecast = items.filter((i) => i.status === 'A Comprar').reduce((s, i) => s + getItemTotal(i), 0);
   const countActual = items.filter((i) => i.status !== 'A Comprar').length;
   const countForecast = items.filter((i) => i.status === 'A Comprar').length;
-  const filteredTotal = filteredItems.reduce((s, i) => s + (Number(i.total) || 0), 0);
+  const filteredTotal = filteredItems.reduce((s, i) => s + getItemTotal(i), 0);
 
   const toggleStatusFilter = (target) => {
     setStatusFilter((prev) => (prev === target ? 'todos' : target));
@@ -994,11 +1120,14 @@ function TabSupplyItems({ project, updateProject, field, title }) {
       `Filtro: ${statusLabel} (${filteredItems.length} item(ns))`,
       '',
       ...filteredItems.map((it, idx) => {
+        const q = getItemQty(it);
+        const u = getItemUnitPrice(it);
+        const tot = getItemTotal(it);
         const compra = it.date ? `Compra: ${formatDateBR(it.date)}` : '';
         const entrega = it.deliveryDate ? `Entrega: ${formatDateBR(it.deliveryDate)}` : '';
         const datas = [compra, entrega].filter(Boolean).join(' | ');
         const forn = supplierFilter === '__todos__' && it.supplier ? ` [${it.supplier}]` : '';
-        return `${idx + 1}. *${it.item}*${forn} — ${it.status} — *${formatBRL(it.total)}*${datas ? ` (${datas})` : ''}`;
+        return `${idx + 1}. ${q}x ${it.item}${forn} — ${it.status} — Unit: ${formatBRL(u)} | *Total: ${formatBRL(tot)}*${datas ? ` (${datas})` : ''}`;
       }),
       '',
       `*Total Listado:* ${formatBRL(filteredTotal)}`
@@ -1009,7 +1138,6 @@ function TabSupplyItems({ project, updateProject, field, title }) {
       setCopiedFeedback(true);
       setTimeout(() => setCopiedFeedback(false), 2500);
     } catch {
-      // Fallback caso clipboard esteja bloqueado
       const ta = document.createElement('textarea');
       ta.value = lines.join('\n');
       document.body.appendChild(ta);
@@ -1089,34 +1217,16 @@ function TabSupplyItems({ project, updateProject, field, title }) {
         </button>
       </div>
 
-      {/* Formulário de novo lançamento com Data da Compra e Data da Entrega */}
+      {/* Formulário de novo lançamento com Quantidade, Valor Unit., Valor Total e Datas após Valor Total */}
       <form onSubmit={handleAdd} className="bg-white border border-slate-300 rounded-lg p-2 grid grid-cols-2 sm:grid-cols-12 gap-1.5 shadow-xs items-end">
-        <div className="col-span-1 sm:col-span-2">
-          <label className="block text-[9.5px] font-bold text-slate-600 mb-0.5">Data da Compra</label>
-          <input
-            type="date"
-            value={purchaseDate}
-            onChange={(e) => setPurchaseDate(e.target.value)}
-            className="w-full text-xs border border-slate-300 rounded px-1.5 py-1"
-          />
-        </div>
-        <div className="col-span-1 sm:col-span-2">
-          <label className="block text-[9.5px] font-bold text-slate-600 mb-0.5">Data da Entrega</label>
-          <input
-            type="date"
-            value={deliveryDate}
-            onChange={(e) => setDeliveryDate(e.target.value)}
-            className="w-full text-xs border border-slate-300 rounded px-1.5 py-1"
-          />
-        </div>
         <div className="col-span-2 sm:col-span-3">
-          <label className="block text-[9.5px] font-bold text-slate-600 mb-0.5">Descrição</label>
+          <label className="block text-[9.5px] font-bold text-slate-600 mb-0.5">Item / Descrição</label>
           <input
             type="text"
             placeholder={`Descrição do ${title.toLowerCase()}...`}
             value={itemName}
             onChange={(e) => setItemName(e.target.value)}
-            className="w-full text-xs border border-slate-300 rounded px-2 py-1"
+            className="w-full text-[11px] font-normal border border-slate-300 rounded px-2 py-1"
             required
           />
         </div>
@@ -1127,18 +1237,7 @@ function TabSupplyItems({ project, updateProject, field, title }) {
             placeholder="Fornecedor"
             value={supplier}
             onChange={(e) => setSupplier(e.target.value)}
-            className="w-full text-xs border border-slate-300 rounded px-2 py-1"
-          />
-        </div>
-        <div className="col-span-1 sm:col-span-1">
-          <label className="block text-[9.5px] font-bold text-slate-600 mb-0.5">Valor R$</label>
-          <input
-            type="number"
-            step="0.01"
-            placeholder="0,00"
-            value={total}
-            onChange={(e) => setTotal(e.target.value)}
-            className="w-full text-xs border border-slate-300 rounded px-1.5 py-1 font-bold"
+            className="w-full text-[11px] border border-slate-300 rounded px-2 py-1"
           />
         </div>
         <div className="col-span-1 sm:col-span-1">
@@ -1150,6 +1249,52 @@ function TabSupplyItems({ project, updateProject, field, title }) {
           >
             {ITEM_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
+        </div>
+        <div className="col-span-1 sm:col-span-1">
+          <label className="block text-[9.5px] font-bold text-slate-600 mb-0.5">Qtd</label>
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            value={quantity}
+            onChange={(e) => setQuantity(e.target.value)}
+            className="w-full text-[11px] border border-slate-300 rounded px-1.5 py-1 text-right font-bold"
+          />
+        </div>
+        <div className="col-span-1 sm:col-span-1">
+          <label className="block text-[9.5px] font-bold text-slate-600 mb-0.5">Valor Unit.</label>
+          <input
+            type="number"
+            step="0.01"
+            placeholder="0,00"
+            value={unitPrice}
+            onChange={(e) => setUnitPrice(e.target.value)}
+            className="w-full text-[11px] border border-slate-300 rounded px-1.5 py-1 text-right font-bold"
+          />
+        </div>
+        <div className="col-span-1 sm:col-span-1">
+          <label className="block text-[9.5px] font-bold text-slate-600 mb-0.5">Valor Total</label>
+          <div className="w-full text-[11px] font-black bg-slate-100 border border-slate-300 rounded px-1.5 py-1 text-right text-[#0050A5] truncate">
+            {formatBRL(draftTotal)}
+          </div>
+        </div>
+        <div className="col-span-1 sm:col-span-1">
+          <label className="block text-[9.5px] font-bold text-slate-600 mb-0.5">Data Compra</label>
+          <input
+            type="date"
+            value={purchaseDate}
+            onChange={(e) => setPurchaseDate(e.target.value)}
+            className="w-full text-[11px] border border-slate-300 rounded px-1 py-1"
+          />
+        </div>
+        <div className="col-span-1 sm:col-span-1">
+          <label className="block text-[9.5px] font-bold text-slate-600 mb-0.5">Data Entrega</label>
+          <input
+            type="date"
+            value={deliveryDate}
+            onChange={(e) => setDeliveryDate(e.target.value)}
+            className="w-full text-[11px] border border-slate-300 rounded px-1 py-1"
+          />
         </div>
         <div className="col-span-1 sm:col-span-1">
           <button type="submit" className="w-full bg-[#0050A5] hover:bg-[#003f82] text-white rounded text-xs font-black py-1.5">
@@ -1178,16 +1323,17 @@ function TabSupplyItems({ project, updateProject, field, title }) {
             </select>
           </div>
 
-          {(statusFilter !== 'todos' || supplierFilter !== '__todos__') && (
+          {(statusFilter !== 'todos' || supplierFilter !== '__todos__' || sortConfig.key !== null) && (
             <button
               type="button"
               onClick={() => {
                 setStatusFilter('todos');
                 setSupplierFilter('__todos__');
+                setSortConfig({ key: null, direction: 'asc' });
               }}
               className="text-[10.5px] font-bold text-rose-700 hover:underline flex items-center gap-0.5"
             >
-              <X className="w-3 h-3" /> Limpar filtros
+              <X className="w-3 h-3" /> Limpar filtros/ordem
             </button>
           )}
         </div>
@@ -1216,89 +1362,139 @@ function TabSupplyItems({ project, updateProject, field, title }) {
         </div>
       </div>
 
-      {/* Tabela com Data da Compra, Data da Entrega e Valor Editável */}
+      {/* Tabela compacta com Qtd, Valor Unit., Valor Total (calculado), Ordenação e Datas após Valor Total */}
       <div className="bg-white border border-slate-300 rounded-lg overflow-x-auto shadow-xs">
-        <table className="w-full text-xs leading-tight">
+        <table className="w-full text-[11px] leading-tight">
           <thead className="bg-slate-100 text-[10px] uppercase text-slate-700 border-b border-slate-300">
             <tr>
-              <th className="text-left px-2 py-1.5 whitespace-nowrap">Data da Compra</th>
-              <th className="text-left px-2 py-1.5 whitespace-nowrap">Data da Entrega</th>
-              <th className="text-left px-2 py-1.5">Item</th>
-              <th className="text-left px-2 py-1.5">Fornecedor</th>
-              <th className="text-left px-2 py-1.5">Status</th>
-              <th className="text-right px-2 py-1.5 whitespace-nowrap">Valor (R$)</th>
-              <th className="w-7"></th>
+              <th className="text-left px-1.5 py-1">Item</th>
+              <th className="text-left px-1.5 py-1">
+                <button
+                  type="button"
+                  onClick={() => handleSort('supplier')}
+                  className="inline-flex items-center font-bold uppercase hover:text-[#0050A5] cursor-pointer"
+                  title="Ordenar por Fornecedor"
+                >
+                  Fornecedor {renderSortIndicator('supplier')}
+                </button>
+              </th>
+              <th className="text-left px-1.5 py-1">
+                <button
+                  type="button"
+                  onClick={() => handleSort('status')}
+                  className="inline-flex items-center font-bold uppercase hover:text-[#0050A5] cursor-pointer"
+                  title="Ordenar por Status"
+                >
+                  Status {renderSortIndicator('status')}
+                </button>
+              </th>
+              <th className="text-right px-1.5 py-1 whitespace-nowrap">Qtd</th>
+              <th className="text-right px-1.5 py-1 whitespace-nowrap">Valor (R$)</th>
+              <th className="text-right px-1.5 py-1 whitespace-nowrap">
+                <button
+                  type="button"
+                  onClick={() => handleSort('total')}
+                  className="inline-flex items-center justify-end font-bold uppercase hover:text-[#0050A5] cursor-pointer ml-auto"
+                  title="Ordenar por Valor Total"
+                >
+                  Valor Total {renderSortIndicator('total')}
+                </button>
+              </th>
+              <th className="text-left px-1.5 py-1 whitespace-nowrap">Data da Compra</th>
+              <th className="text-left px-1.5 py-1 whitespace-nowrap">Data da Entrega</th>
+              <th className="w-6"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             {filteredItems.length === 0 ? (
               <tr>
-                <td colSpan={7} className="text-center py-4 text-slate-500">
+                <td colSpan={9} className="text-center py-4 text-slate-500">
                   {items.length === 0
                     ? 'Nenhum registro lançado.'
                     : 'Nenhum item encontrado para os filtros selecionados.'}
                 </td>
               </tr>
             ) : (
-              filteredItems.map((item) => (
-                <tr key={item.id} className="hover:bg-blue-50/40">
-                  <td className="px-1.5 py-1 whitespace-nowrap">
-                    <input
-                      type="date"
-                      value={item.date || ''}
-                      onChange={(e) => updateItemField(item.id, 'date', e.target.value)}
-                      className="text-[11px] border border-slate-200 hover:border-slate-400 rounded px-1 py-0.5 text-slate-800"
-                    />
-                  </td>
-                  <td className="px-1.5 py-1 whitespace-nowrap">
-                    <input
-                      type="date"
-                      value={item.deliveryDate || ''}
-                      onChange={(e) => updateItemField(item.id, 'deliveryDate', e.target.value)}
-                      className="text-[11px] border border-slate-200 hover:border-slate-400 rounded px-1 py-0.5 text-slate-800"
-                    />
-                  </td>
-                  <td className="px-2 py-1 font-bold text-slate-900 min-w-[150px]">{item.item}</td>
-                  <td className="px-1.5 py-1 min-w-[110px]">
-                    <input
-                      type="text"
-                      value={item.supplier || ''}
-                      placeholder="—"
-                      onChange={(e) => updateItemField(item.id, 'supplier', e.target.value)}
-                      className="w-full text-[11px] border border-transparent hover:border-slate-300 focus:border-[#0050A5] rounded px-1.5 py-0.5 text-slate-800"
-                    />
-                  </td>
-                  <td className="px-1.5 py-1">
-                    <select
-                      value={item.status}
-                      onChange={(e) => updateItemField(item.id, 'status', e.target.value)}
-                      className="text-[11px] font-bold border border-slate-300 rounded px-1.5 py-0.5 bg-white text-slate-900"
-                    >
-                      {ITEM_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                  </td>
-                  <td className="px-1.5 py-1 text-right whitespace-nowrap">
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={item.total ?? 0}
-                      onChange={(e) => updateItemField(item.id, 'total', parseFloat(e.target.value) || 0)}
-                      className="w-24 text-right text-xs font-black border border-slate-300 focus:border-[#0050A5] rounded px-1.5 py-0.5 text-slate-950"
-                      title="Clique para editar o valor"
-                    />
-                  </td>
-                  <td className="px-1.5 py-1 text-center">
-                    <button
-                      type="button"
-                      onClick={() => updateProject({ [field]: items.filter((x) => x.id !== item.id) })}
-                      className="text-slate-500 hover:text-rose-700"
-                      title="Excluir item"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              ))
+              filteredItems.map((item) => {
+                const qty = getItemQty(item);
+                const unit = getItemUnitPrice(item);
+                const rowTotal = getItemTotal(item);
+                return (
+                  <tr key={item.id} className="hover:bg-blue-50/40">
+                    <td className="px-1.5 py-0.5 font-normal text-[11px] text-slate-900 min-w-[140px]">
+                      {item.item}
+                    </td>
+                    <td className="px-1 py-0.5 min-w-[105px]">
+                      <input
+                        type="text"
+                        value={item.supplier || ''}
+                        placeholder="—"
+                        onChange={(e) => updateItemField(item.id, 'supplier', e.target.value)}
+                        className="w-full text-[11px] font-normal border border-transparent hover:border-slate-300 focus:border-[#0050A5] rounded px-1 py-0.5 text-slate-800"
+                      />
+                    </td>
+                    <td className="px-1 py-0.5">
+                      <select
+                        value={item.status}
+                        onChange={(e) => updateItemField(item.id, 'status', e.target.value)}
+                        className="text-[10.5px] font-bold border border-slate-300 rounded px-1 py-0.5 bg-white text-slate-900"
+                      >
+                        {ITEM_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                    </td>
+                    <td className="px-1 py-0.5 text-right whitespace-nowrap">
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={qty}
+                        onChange={(e) => updateItemField(item.id, 'quantity', parseFloat(e.target.value) || 0)}
+                        className="w-14 text-right text-[11px] font-bold border border-slate-300 focus:border-[#0050A5] rounded px-1 py-0.5 text-slate-950"
+                        title="Editar quantidade"
+                      />
+                    </td>
+                    <td className="px-1 py-0.5 text-right whitespace-nowrap">
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={unit}
+                        onChange={(e) => updateItemField(item.id, 'unitPrice', parseFloat(e.target.value) || 0)}
+                        className="w-20 text-right text-[11px] font-bold border border-slate-300 focus:border-[#0050A5] rounded px-1 py-0.5 text-slate-950"
+                        title="Editar valor unitário"
+                      />
+                    </td>
+                    <td className="px-1.5 py-0.5 text-right whitespace-nowrap font-black text-[11px] text-[#0050A5]">
+                      {formatBRL(rowTotal)}
+                    </td>
+                    <td className="px-1 py-0.5 whitespace-nowrap">
+                      <input
+                        type="date"
+                        value={item.date || ''}
+                        onChange={(e) => updateItemField(item.id, 'date', e.target.value)}
+                        className="text-[10.5px] border border-slate-200 hover:border-slate-400 rounded px-1 py-0.5 text-slate-800"
+                      />
+                    </td>
+                    <td className="px-1 py-0.5 whitespace-nowrap">
+                      <input
+                        type="date"
+                        value={item.deliveryDate || ''}
+                        onChange={(e) => updateItemField(item.id, 'deliveryDate', e.target.value)}
+                        className="text-[10.5px] border border-slate-200 hover:border-slate-400 rounded px-1 py-0.5 text-slate-800"
+                      />
+                    </td>
+                    <td className="px-1 py-0.5 text-center">
+                      <button
+                        type="button"
+                        onClick={() => updateProject({ [field]: items.filter((x) => x.id !== item.id) })}
+                        className="text-slate-500 hover:text-rose-700"
+                        title="Excluir item"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
@@ -1581,11 +1777,13 @@ function TabSolicitacaoMaterial({ project, updateProject, activeUser }) {
     if (valid.length === 0) return;
     const toAdd = valid.map((it, idx) => ({
       id: `materials-${Date.now()}-${idx}`,
-      date: todayISO(),
+      date: '',
       deliveryDate: '',
-      item: `${it.qty} ${it.unit} — ${it.item}${it.notes ? ` (${it.notes})` : ''}`,
+      item: `${it.unit} — ${it.item}${it.notes ? ` (${it.notes})` : ''}`,
       supplier: '',
       status: 'A Comprar',
+      quantity: parseFloat(it.qty) > 0 ? parseFloat(it.qty) : 1,
+      unitPrice: 0,
       total: 0
     }));
     updateProject({ materials: [...toAdd, ...(project.materials || [])] });
