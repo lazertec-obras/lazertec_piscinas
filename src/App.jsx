@@ -56,7 +56,7 @@ import {
 } from 'lucide-react';
 
 // ============================================================================
-// CONFIGURAÇÕES INICIAIS & CONSTANTES LAZERTEC PISCINAS (v2.16)
+// CONFIGURAÇÕES INICIAIS & CONSTANTES LAZERTEC PISCINAS (v2.19)
 // ============================================================================
 const readEnvVar = (key) => {
   try {
@@ -85,7 +85,7 @@ const DEFAULT_SUPABASE_ANON_KEY =
   ENV_SUPABASE_KEY ||
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5vanRsc2ZocHVlc3ZoaGZzYmh5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4Njc0MjMsImV4cCI6MjExMjQ0MzQyM30.E7aTiOmFuNJV6qV1_oJZmLOnbQjYBSYFHl26LGEXJGw';
 const DEFAULT_GEMINI_API_KEY = ENV_GEMINI_KEY;
-const APP_VERSION = 'v2.18';
+const APP_VERSION = 'v2.19';
 
 // Estilo global forçando fonte Aptos em todo o app e tema claro nos campos de preenchimento
 const GLOBAL_APP_STYLES = `
@@ -131,12 +131,35 @@ const STORAGE_KEYS = {
   GEMINI_KEY: 'lazertec_gemini_key'
 };
 
+const STAGES = [
+  'Não Iniciado',
+  'Locação e Escavação',
+  'Armação / Ferragem',
+  'Hidráulica Base',
+  'Concretagem Estrutural',
+  'Impermeabilização',
+  'Revestimento e Acabamento',
+  'Casa de Máquinas / Equipamentos',
+  'Enchimento e Tratamento',
+  'Concluída'
+];
+
+const ITEM_STATUSES = ['A Comprar', 'Comprado Não Entregue', 'Entregue'];
+
 // ============================================================================
-// FUNÇÕES UTILITÁRIAS DE FORMATAÇÃO, DATAS E CÁLCULO FINANCEIRO
+// FUNÇÕES UTILITÁRIAS & MOTOR DE CÁLCULO FINANCEIRO E PRAZOS
 // ============================================================================
 const formatBRL = (val) => {
   const num = Number(val) || 0;
   return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+};
+
+const formatDateBR = (iso) => {
+  if (!iso || typeof iso !== 'string') return '—';
+  const clean = iso.slice(0, 10);
+  const parts = clean.split('-');
+  if (parts.length !== 3) return iso;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
 };
 
 const todayISO = () => {
@@ -147,58 +170,184 @@ const todayISO = () => {
   return `${y}-${m}-${day}`;
 };
 
-const formatDateBR = (iso) => {
-  if (!iso) return '—';
-  const parts = String(iso).slice(0, 10).split('-');
-  if (parts.length !== 3) return iso;
-  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+const parseISODateLocal = (iso) => {
+  if (!iso) return null;
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
 };
 
-const diffDaysBetween = (startISO, endISO) => {
-  if (!startISO || !endISO) return 0;
-  const s = new Date(`${String(startISO).slice(0, 10)}T12:00:00`);
-  const e = new Date(`${String(endISO).slice(0, 10)}T12:00:00`);
-  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return 0;
-  return Math.round((e - s) / 86400000);
+const toISODateLocal = (dateObj) => {
+  if (!dateObj || Number.isNaN(dateObj.getTime())) return '';
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 };
 
-const addDeadlineDays = (startISO, days, type = 'corridos') => {
-  if (!startISO) return '';
-  const d = new Date(`${String(startISO).slice(0, 10)}T12:00:00`);
-  if (Number.isNaN(d.getTime())) return '';
+const addDeadlineDays = (startIso, days, type = 'uteis') => {
+  const start = parseISODateLocal(startIso);
   const count = Math.max(0, Number(days) || 0);
-  if (count === 0) return String(startISO).slice(0, 10);
-  if (type === 'uteis') {
-    let added = 0;
-    while (added < count) {
-      d.setDate(d.getDate() + 1);
-      const dayOfWeek = d.getDay();
-      if (dayOfWeek !== 0 && dayOfWeek !== 6) added++;
-    }
-  } else {
-    d.setDate(d.getDate() + count);
+  if (!start) return '';
+  if (count === 0) return startIso;
+  const cursor = new Date(start.getTime());
+  if (type === 'corridos') {
+    cursor.setDate(cursor.getDate() + count);
+    return toISODateLocal(cursor);
   }
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  let added = 0;
+  while (added < count) {
+    cursor.setDate(cursor.getDate() + 1);
+    const dayOfWeek = cursor.getDay();
+    if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+      added += 1;
+    }
+  }
+  return toISODateLocal(cursor);
+};
+
+const diffDaysBetween = (startIso, endIso) => {
+  const a = parseISODateLocal(startIso);
+  const b = parseISODateLocal(endIso);
+  if (!a || !b) return 0;
+  const msPerDay = 24 * 60 * 60 * 1000;
+  return Math.round((b.getTime() - a.getTime()) / msPerDay);
 };
 
 const normalizeText = (str) =>
   String(str || '')
+    .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
     .trim();
 
 const getSupplyRowTotal = (item) => {
   if (!item) return 0;
+  const hasQty = item.quantity !== undefined && item.quantity !== null && item.quantity !== '';
+  const hasUnit = item.unitPrice !== undefined && item.unitPrice !== null && item.unitPrice !== '';
+  if (hasQty && hasUnit) {
+    return (Number(item.quantity) || 0) * (Number(item.unitPrice) || 0);
+  }
   if (item.total !== undefined && item.total !== null && item.total !== '') {
     return Number(item.total) || 0;
   }
-  const q = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
-  const u = Number(item.unitPrice) || Number(item.value) || 0;
-  return q * u;
+  return (Number(item.quantity) || 1) * (Number(item.unitPrice) || 0);
+};
+
+const calcProjectMetrics = (p) => {
+  const baseSale = Number(p.baseSaleValue) || 0;
+  const additions = (p.salesAdditions || []).reduce((s, a) => s + (Number(a.value) || 0), 0);
+  const grossSale = baseSale + additions;
+
+  const received = (p.receipts || []).reduce((s, r) => s + (Number(r.value) || 0), 0);
+  const toReceive = Math.max(0, grossSale - received);
+
+  const laborContracted = (p.laborGroups || []).reduce((s, g) => {
+    const gAdd = (g.additions || []).reduce((sa, a) => sa + (Number(a.value) || 0), 0);
+    return s + (Number(g.budget) || 0) + gAdd;
+  }, 0);
+  const laborPaid = (p.laborGroups || []).reduce(
+    (s, g) => s + (g.payments || []).reduce((sp, pay) => sp + (Number(pay.value) || 0), 0),
+    0
+  );
+  const laborRemaining = Math.max(0, laborContracted - laborPaid);
+
+  const materials = p.materials || [];
+  const matRealized = materials
+    .filter((m) => m.status !== 'A Comprar')
+    .reduce((s, m) => s + getSupplyRowTotal(m), 0);
+  const matForecast = materials
+    .filter((m) => m.status === 'A Comprar')
+    .reduce((s, m) => s + getSupplyRowTotal(m), 0);
+  const matTotal = matRealized + matForecast;
+
+  const equipment = p.equipment || [];
+  const eqRealized = equipment
+    .filter((e) => e.status !== 'A Comprar')
+    .reduce((s, e) => s + getSupplyRowTotal(e), 0);
+  const eqForecast = equipment
+    .filter((e) => e.status === 'A Comprar')
+    .reduce((s, e) => s + getSupplyRowTotal(e), 0);
+  const eqTotal = eqRealized + eqForecast;
+
+  const invoices = p.invoices || [];
+  const invoicedTotal = invoices.reduce((s, nf) => s + (Number(nf.value) || 0), 0);
+  const toInvoice = Math.max(0, grossSale - invoicedTotal);
+  const taxesInvoiced = invoices.reduce((s, nf) => s + (Number(nf.taxAmount) || 0), 0);
+  const taxRate = Number(p.estimatedTaxRate) || 0;
+  const taxesForecast = toInvoice * (taxRate / 100);
+  const taxesTotal = taxesInvoiced + taxesForecast;
+
+  const realizedCosts = laborPaid + matRealized + eqRealized + taxesInvoiced;
+  const forecastCosts = laborRemaining + matForecast + eqForecast + taxesForecast;
+  const totalProjectedCosts = realizedCosts + forecastCosts;
+
+  const realBalance = received - realizedCosts;
+  const projectedProfit = grossSale - totalProjectedCosts;
+  const projectedMargin = grossSale > 0 ? (projectedProfit / grossSale) * 100 : 0;
+
+  const stageIdx = Math.max(0, STAGES.indexOf(p.stage));
+  const pctStage = Math.round((stageIdx / Math.max(1, STAGES.length - 1)) * 100);
+
+  const checks = p.checklists || [];
+  const doneChecks = checks.filter((c) => c.checked).length;
+  const pctChecklist = checks.length > 0 ? Math.round((doneChecks / checks.length) * 100) : 0;
+
+  const estimatedEndDate = addDeadlineDays(
+    p.startDate,
+    p.deadlineDays || 0,
+    p.deadlineType || 'uteis'
+  );
+  const today = todayISO();
+  let isOverdue = false;
+  let daysOverdue = 0;
+  let daysRemaining = 0;
+  let pctSchedule = 0;
+
+  if (p.startDate && estimatedEndDate) {
+    const totalDays = Math.max(1, diffDaysBetween(p.startDate, estimatedEndDate));
+    const elapsed = Math.max(0, diffDaysBetween(p.startDate, today));
+    pctSchedule = Math.min(100, Math.round((elapsed / totalDays) * 100));
+    if (p.stage !== 'Concluída' && today > estimatedEndDate) {
+      isOverdue = true;
+      daysOverdue = diffDaysBetween(estimatedEndDate, today);
+    } else {
+      daysRemaining = Math.max(0, diffDaysBetween(today, estimatedEndDate));
+    }
+  }
+
+  return {
+    grossSale,
+    received,
+    toReceive,
+    laborContracted,
+    laborPaid,
+    laborRemaining,
+    matRealized,
+    matForecast,
+    matTotal,
+    eqRealized,
+    eqForecast,
+    eqTotal,
+    invoicedTotal,
+    toInvoice,
+    taxesInvoiced,
+    taxesForecast,
+    taxesTotal,
+    realizedCosts,
+    forecastCosts,
+    totalProjectedCosts,
+    realBalance,
+    projectedProfit,
+    projectedMargin,
+    pctStage,
+    pctChecklist,
+    estimatedEndDate,
+    isOverdue,
+    daysOverdue,
+    daysRemaining,
+    pctSchedule
+  };
 };
 
 const parseMaterialsLocally = (text) => {
@@ -210,12 +359,12 @@ const parseMaterialsLocally = (text) => {
 
   return rawParts.map((part, idx) => {
     const match = part.match(
-      /^(\d+(?:[.,]\d+)?)\s*(sacos?|saco|m3|m³|m2|m²|metros?|m|barras?|un|unidades?|latas?|baldes?|kg|quilos?|rolos?|caixas?|cx|pecas?|peças?|pç|tubos?)?\s*(?:de\s+)?(.+)$/i
+      /^(\d+(?:[.,]\d+)?)\s*(sacos?|saco|m3|m³|m2|m²|metros?|m|barras?|un|unid(?:ades?)?|latas?|baldes?|kg|quilos?|caixas?|cx|rolos?|pecas?|peças?|litros?|l)?\s*(?:de\s+)?(.+)$/i
     );
     if (match) {
       return {
         id: `loc-${Date.now()}-${idx}`,
-        quantity: match[1].replace(',', '.'),
+        quantity: match[1],
         unit: match[2] || 'un',
         description: match[3].trim(),
         observation: ''
@@ -231,152 +380,33 @@ const parseMaterialsLocally = (text) => {
   });
 };
 
-const calcProjectMetrics = (project) => {
-  const baseSale = Number(project?.baseSaleValue) || 0;
-  const additions = (project?.salesAdditions || []).reduce((s, a) => s + (Number(a.value) || 0), 0);
-  const grossSale = baseSale + additions;
-
-  const received = (project?.receipts || []).reduce((s, r) => s + (Number(r.value) || 0), 0);
-  const toReceive = Math.max(0, grossSale - received);
-
-  const laborGroups = project?.laborGroups || [];
-  const laborContracted = laborGroups.reduce(
-    (s, g) =>
-      s +
-      (Number(g.budget) || 0) +
-      (g.additions || []).reduce((sa, a) => sa + (Number(a.value) || 0), 0),
-    0
-  );
-  const laborPaid = laborGroups.reduce(
-    (s, g) => s + (g.payments || []).reduce((sp, p) => sp + (Number(p.value) || 0), 0),
-    0
-  );
-  const laborForecast = Math.max(0, laborContracted - laborPaid);
-
-  const materials = project?.materials || [];
-  const matRealized = materials
-    .filter((i) => i.status !== 'A Comprar')
-    .reduce((s, i) => s + getSupplyRowTotal(i), 0);
-  const matForecast = materials
-    .filter((i) => i.status === 'A Comprar')
-    .reduce((s, i) => s + getSupplyRowTotal(i), 0);
-  const matTotal = matRealized + matForecast;
-
-  const equipment = project?.equipment || [];
-  const eqRealized = equipment
-    .filter((i) => i.status !== 'A Comprar')
-    .reduce((s, i) => s + getSupplyRowTotal(i), 0);
-  const eqForecast = equipment
-    .filter((i) => i.status === 'A Comprar')
-    .reduce((s, i) => s + getSupplyRowTotal(i), 0);
-  const eqTotal = eqRealized + eqForecast;
-
-  const invoices = project?.invoices || [];
-  const invoicedTotal = invoices.reduce((s, nf) => s + (Number(nf.value) || 0), 0);
-  const toInvoice = Math.max(0, grossSale - invoicedTotal);
-  const taxesInvoiced = invoices.reduce((s, nf) => s + (Number(nf.taxAmount) || 0), 0);
-  const taxRate = Number(project?.estimatedTaxRate) || 0;
-  const taxesForecast = toInvoice * (taxRate / 100);
-  const taxesTotal = taxesInvoiced + taxesForecast;
-
-  const realizedCost = laborPaid + matRealized + eqRealized + taxesInvoiced;
-  const forecastCost = laborForecast + matForecast + eqForecast + taxesForecast;
-  const totalProjectedCost = realizedCost + forecastCost;
-
-  const realBalance = received - realizedCost;
-  const projectedProfit = grossSale - totalProjectedCost;
-  const marginPct = grossSale > 0 ? (projectedProfit / grossSale) * 100 : 0;
-
-  const stageIdx = Math.max(0, STAGES.indexOf(project?.stage || 'Não Iniciado'));
-  const pctStage = Math.round((stageIdx / Math.max(1, STAGES.length - 1)) * 100);
-
-  const checks = project?.checklists || [];
-  const doneChecks = checks.filter((c) => c.checked).length;
-  const pctChecklist = checks.length > 0 ? Math.round((doneChecks / checks.length) * 100) : 0;
-
-  const estimatedEndDate = addDeadlineDays(
-    project?.startDate,
-    project?.deadlineDays || 0,
-    project?.deadlineType || 'uteis'
-  );
-  const today = todayISO();
-  const totalSpan =
-    project?.startDate && estimatedEndDate
-      ? Math.max(1, diffDaysBetween(project.startDate, estimatedEndDate))
-      : 1;
-  const elapsedSpan = project?.startDate ? Math.max(0, diffDaysBetween(project.startDate, today)) : 0;
-  const pctSchedule =
-    project?.stage === 'Concluída'
-      ? 100
-      : Math.min(100, Math.max(0, Math.round((elapsedSpan / totalSpan) * 100)));
-
-  const diffToEnd = estimatedEndDate ? diffDaysBetween(today, estimatedEndDate) : null;
-  const isOverdue =
-    project?.stage !== 'Concluída' && diffToEnd !== null && diffToEnd < 0;
-  const daysOverdue = isOverdue ? Math.abs(diffToEnd) : 0;
-  const daysRemaining = !isOverdue && diffToEnd !== null ? diffToEnd : 0;
-
-  return {
-    grossSale,
-    received,
-    toReceive,
-    laborContracted,
-    laborPaid,
-    laborForecast,
-    matRealized,
-    matForecast,
-    matTotal,
-    eqRealized,
-    eqForecast,
-    eqTotal,
-    invoicedTotal,
-    toInvoice,
-    taxesInvoiced,
-    taxesForecast,
-    taxesTotal,
-    realizedCost,
-    forecastCost,
-    totalProjectedCost,
-    realBalance,
-    projectedProfit,
-    marginPct,
-    pctStage,
-    pctChecklist,
-    pctSchedule,
-    estimatedEndDate,
-    isOverdue,
-    daysOverdue,
-    daysRemaining
-  };
-};
-
 // ============================================================================
-// COMPONENTES COMPARTILHADOS DE UI (BLOCOS, ANÉIS, 9 KPIs, MODAIS)
+// COMPONENTES COMPARTILHADOS DE UI (BLOCOS RETRÁTEIS, KPIs, ANÉIS E MODAIS)
 // ============================================================================
 function CollapsibleBlock({
   title,
-  icon: Icon,
+  icon: IconComp,
+  children,
   darkHeader = false,
-  defaultCollapsed = false,
-  rightContent = null,
+  defaultOpen = true,
   bodyClassName = 'p-2.5',
-  children
+  rightContent = null
 }) {
-  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  const [open, setOpen] = useState(defaultOpen);
 
   return (
-    <div className="bg-white border border-slate-300 rounded-xl overflow-hidden shadow-2xs">
+    <div className="bg-white border border-slate-300 rounded-lg overflow-hidden shadow-2xs">
       <div
-        className={`px-3 py-1.5 flex items-center justify-between gap-2 border-b ${
+        className={`px-3 py-1.5 flex items-center justify-between gap-2 select-none ${
           darkHeader
-            ? 'bg-[#041028] text-white border-slate-800'
-            : 'bg-slate-100/90 text-[#041028] border-slate-300'
+            ? 'bg-[#041028] text-white border-b border-slate-800'
+            : 'bg-slate-100 text-slate-900 border-b border-slate-300'
         }`}
       >
         <button
           type="button"
-          onClick={() => setCollapsed((c) => !c)}
-          className="flex items-center gap-2 text-left min-w-0 flex-1"
+          onClick={() => setOpen((v) => !v)}
+          className="flex items-center gap-1.5 text-left min-w-0 flex-1"
         >
           <span
             className={`w-4 h-4 rounded flex items-center justify-center text-[11px] font-black shrink-0 ${
@@ -385,29 +415,31 @@ function CollapsibleBlock({
                 : 'bg-white border border-slate-300 text-[#0050A5]'
             }`}
           >
-            {collapsed ? '+' : '−'}
+            {open ? '−' : '+'}
           </span>
-          {Icon && (
-            <Icon
+          {IconComp && typeof IconComp === 'function' && (
+            <IconComp
               className={`w-3.5 h-3.5 shrink-0 ${
                 darkHeader ? 'text-[#00A2C9]' : 'text-[#0050A5]'
               }`}
             />
           )}
-          <span className="text-xs font-black truncate">{title}</span>
+          <span className="text-[11px] sm:text-xs font-black tracking-tight truncate">
+            {title}
+          </span>
         </button>
         {rightContent && <div className="shrink-0">{rightContent}</div>}
       </div>
-      {!collapsed && <div className={bodyClassName}>{children}</div>}
+      {open && <div className={bodyClassName}>{children}</div>}
     </div>
   );
 }
 
-function MiniRing({ pct = 0, size = 32, stroke = 3.5, color = '#0050A5' }) {
-  const clamped = Math.min(100, Math.max(0, Number(pct) || 0));
+function MiniRing({ pct = 0, size = 30, stroke = 3, color = '#0050A5' }) {
+  const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
   const r = (size - stroke * 2) / 2;
   const circ = 2 * Math.PI * r;
-  const offset = circ - (clamped / 100) * circ;
+  const offset = circ - (safePct / 100) * circ;
 
   return (
     <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
@@ -432,37 +464,22 @@ function MiniRing({ pct = 0, size = 32, stroke = 3.5, color = '#0050A5' }) {
           strokeLinecap="round"
         />
       </svg>
-      <span className="absolute text-[8px] font-black text-slate-800">{clamped}%</span>
+      <span className="absolute text-[8px] font-black text-slate-800">{safePct}%</span>
     </div>
   );
 }
 
 function KpiStrip({ metrics, onSelectKpi }) {
   const cards = [
-    { key: 'grossSale', label: 'Venda Bruta', value: formatBRL(metrics.grossSale), tone: 'border-blue-300 bg-blue-50/70 text-[#041028]' },
-    { key: 'received', label: 'Recebido', value: formatBRL(metrics.received), tone: 'border-emerald-300 bg-emerald-50/70 text-emerald-950' },
-    { key: 'toReceive', label: 'A Receber', value: formatBRL(metrics.toReceive), tone: 'border-cyan-300 bg-cyan-50/70 text-cyan-950' },
-    { key: 'realizedCost', label: 'Custo Realizado', value: formatBRL(metrics.realizedCost), tone: 'border-rose-300 bg-rose-50/70 text-rose-950' },
-    { key: 'forecastCost', label: 'Custo Previsto', value: formatBRL(metrics.forecastCost), tone: 'border-amber-300 bg-amber-50/70 text-amber-950' },
-    { key: 'totalProjectedCost', label: 'Custo Total Proj.', value: formatBRL(metrics.totalProjectedCost), tone: 'border-slate-300 bg-white text-slate-900' },
-    {
-      key: 'realBalance',
-      label: 'Saldo Real (Caixa)',
-      value: formatBRL(metrics.realBalance),
-      tone: metrics.realBalance >= 0 ? 'border-emerald-400 bg-emerald-50 text-emerald-900' : 'border-rose-400 bg-rose-50 text-rose-900'
-    },
-    {
-      key: 'projectedProfit',
-      label: 'Lucro Projetado',
-      value: formatBRL(metrics.projectedProfit),
-      tone: metrics.projectedProfit >= 0 ? 'border-blue-400 bg-blue-50 text-[#0050A5]' : 'border-rose-400 bg-rose-50 text-rose-900'
-    },
-    {
-      key: 'marginPct',
-      label: 'Margem Líq. (%)',
-      value: `${metrics.marginPct.toFixed(1)}%`,
-      tone: 'border-indigo-300 bg-indigo-50/70 text-indigo-950'
-    }
+    { key: 'grossSale', label: 'Venda Bruta', val: formatBRL(metrics.grossSale), tone: 'bg-blue-50/80 border-blue-300 text-[#041028]' },
+    { key: 'received', label: 'Recebido', val: formatBRL(metrics.received), tone: 'bg-emerald-50/80 border-emerald-300 text-emerald-950' },
+    { key: 'toReceive', label: 'A Receber', val: formatBRL(metrics.toReceive), tone: 'bg-amber-50/80 border-amber-300 text-amber-950' },
+    { key: 'realizedCosts', label: 'Custos Realizados', val: formatBRL(metrics.realizedCosts), tone: 'bg-rose-50/80 border-rose-300 text-rose-950' },
+    { key: 'forecastCosts', label: 'Custos Previstos', val: formatBRL(metrics.forecastCosts), tone: 'bg-orange-50/80 border-orange-300 text-orange-950' },
+    { key: 'realBalance', label: 'Saldo Caixa Obra', val: formatBRL(metrics.realBalance), tone: 'bg-cyan-50/80 border-cyan-300 text-cyan-950' },
+    { key: 'projectedProfit', label: 'Lucro Projetado', val: formatBRL(metrics.projectedProfit), tone: 'bg-indigo-50/80 border-indigo-300 text-indigo-950' },
+    { key: 'projectedMargin', label: 'Margem Proj.', val: `${metrics.projectedMargin.toFixed(1)}%`, tone: 'bg-white border-slate-300 text-slate-900' },
+    { key: 'invoicedTotal', label: 'Faturado (NFs)', val: formatBRL(metrics.invoicedTotal), tone: 'bg-slate-50 border-slate-300 text-slate-900' }
   ];
 
   return (
@@ -472,11 +489,10 @@ function KpiStrip({ metrics, onSelectKpi }) {
           key={c.key}
           type="button"
           onClick={() => onSelectKpi && onSelectKpi(c.key)}
-          className={`text-left border rounded-lg p-2 transition hover:shadow-xs cursor-pointer ${c.tone}`}
-          title="Clique para detalhar este indicador"
+          className={`text-left border rounded-lg p-1.5 transition hover:shadow-xs hover:border-[#0050A5] ${c.tone}`}
         >
-          <div className="text-[9px] font-bold uppercase tracking-tight opacity-80 truncate">{c.label}</div>
-          <div className="text-[11px] sm:text-xs font-black mt-0.5 truncate">{c.value}</div>
+          <div className="text-[9px] font-bold uppercase opacity-75 truncate">{c.label}</div>
+          <div className="text-[11px] sm:text-xs font-black truncate mt-0.5">{c.val}</div>
         </button>
       ))}
     </div>
@@ -489,72 +505,68 @@ function DrillDownModal({ drillState, projects, onClose, onNavigateToTab }) {
     ? projects.filter((p) => p.id === drillState.projectId)
     : projects;
 
-  const KPI_TITLES = {
-    grossSale: 'Detalhamento — Venda Bruta Total',
-    received: 'Detalhamento — Recebimentos do Cliente',
-    toReceive: 'Detalhamento — Saldo a Receber',
-    realizedCost: 'Detalhamento — Custos Realizados',
-    forecastCost: 'Detalhamento — Custos Previstos (A Gastar)',
-    totalProjectedCost: 'Detalhamento — Custo Total Projetado',
-    realBalance: 'Detalhamento — Saldo Real em Caixa',
-    projectedProfit: 'Detalhamento — Lucro Projetado',
-    marginPct: 'Detalhamento — Margem Líquida por Obra'
+  const titles = {
+    grossSale: 'Detalhamento: Venda Bruta Total',
+    received: 'Detalhamento: Recebimentos do Cliente',
+    toReceive: 'Detalhamento: Saldo a Receber',
+    realizedCosts: 'Detalhamento: Custos Realizados',
+    forecastCosts: 'Detalhamento: Custos Previstos (A Pagar / A Comprar)',
+    realBalance: 'Detalhamento: Saldo Caixa Real',
+    projectedProfit: 'Detalhamento: Lucro Projetado',
+    projectedMargin: 'Detalhamento: Margem Projetada',
+    invoicedTotal: 'Detalhamento: Notas Fiscais Emitidas'
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
       <div className="bg-white rounded-xl border border-slate-300 shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
         <div className="bg-[#041028] text-white px-4 py-2.5 flex items-center justify-between">
-          <span className="text-xs font-black uppercase">{KPI_TITLES[drillState.kpiKey] || 'Detalhamento'}</span>
+          <span className="text-xs font-black uppercase">{titles[drillState.kpiKey] || 'Detalhamento'}</span>
           <button type="button" onClick={onClose}>
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-3 overflow-y-auto space-y-2 text-xs">
+        <div className="p-3 overflow-y-auto divide-y divide-slate-200 text-xs">
           {targetProjects.map((p) => {
             const m = calcProjectMetrics(p);
+            const valMap = {
+              grossSale: formatBRL(m.grossSale),
+              received: formatBRL(m.received),
+              toReceive: formatBRL(m.toReceive),
+              realizedCosts: formatBRL(m.realizedCosts),
+              forecastCosts: formatBRL(m.forecastCosts),
+              realBalance: formatBRL(m.realBalance),
+              projectedProfit: formatBRL(m.projectedProfit),
+              projectedMargin: `${m.projectedMargin.toFixed(1)}%`,
+              invoicedTotal: formatBRL(m.invoicedTotal)
+            };
+            const targetTab =
+              drillState.kpiKey === 'invoicedTotal'
+                ? 'contabilidade'
+                : ['grossSale', 'received', 'toReceive'].includes(drillState.kpiKey)
+                ? 'vendas'
+                : 'dre';
+
             return (
-              <div key={p.id} className="border border-slate-200 rounded-lg p-2.5 bg-slate-50/70">
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className="font-black text-[#0050A5]">{p.nickname}</span>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onNavigateToTab(p.id, 'vendas');
-                        onClose();
-                      }}
-                      className="text-[10px] font-bold bg-white border border-slate-300 px-2 py-0.5 rounded hover:bg-blue-50"
-                    >
-                      Vendas
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onNavigateToTab(p.id, 'mao_de_obra');
-                        onClose();
-                      }}
-                      className="text-[10px] font-bold bg-white border border-slate-300 px-2 py-0.5 rounded hover:bg-blue-50"
-                    >
-                      MDO
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onNavigateToTab(p.id, 'materiais');
-                        onClose();
-                      }}
-                      className="text-[10px] font-bold bg-white border border-slate-300 px-2 py-0.5 rounded hover:bg-blue-50"
-                    >
-                      Materiais
-                    </button>
+              <div key={p.id} className="py-2 flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-black text-[#0050A5]">{p.nickname}</div>
+                  <div className="text-[10.5px] text-slate-600">
+                    {p.client} • Etapa: {p.stage}
                   </div>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
-                  <div>Venda Bruta: <b>{formatBRL(m.grossSale)}</b></div>
-                  <div>Recebido: <b className="text-emerald-800">{formatBRL(m.received)}</b></div>
-                  <div>Custo Realizado: <b className="text-rose-800">{formatBRL(m.realizedCost)}</b></div>
-                  <div>Lucro Proj.: <b className="text-[#0050A5]">{formatBRL(m.projectedProfit)} ({m.marginPct.toFixed(1)}%)</b></div>
+                <div className="flex items-center gap-2">
+                  <span className="font-black text-slate-900">{valMap[drillState.kpiKey]}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onNavigateToTab(p.id, targetTab);
+                    }}
+                    className="text-[10px] font-bold bg-[#0050A5] text-white px-2 py-1 rounded"
+                  >
+                    Abrir
+                  </button>
                 </div>
               </div>
             );
@@ -567,28 +579,28 @@ function DrillDownModal({ drillState, projects, onClose, onNavigateToTab }) {
 
 function AttachmentPreviewModal({ attachment, onClose }) {
   if (!attachment) return null;
+  const isImage = (attachment.type || '').startsWith('image/');
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4">
       <div className="bg-white rounded-xl border border-slate-300 shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
         <div className="bg-[#041028] text-white px-4 py-2.5 flex items-center justify-between">
-          <span className="text-xs font-black truncate">{attachment.name || 'Visualização de Anexo'}</span>
+          <span className="text-xs font-black truncate">{attachment.name || 'Visualizador de Anexo'}</span>
           <button type="button" onClick={onClose}>
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-4 flex-1 overflow-auto flex items-center justify-center bg-slate-100 min-h-[300px]">
-          {attachment.dataUrl ? (
-            attachment.type?.includes('pdf') ? (
-              <iframe title={attachment.name} src={attachment.dataUrl} className="w-full h-[68vh] rounded border border-slate-300" />
-            ) : (
-              <img src={attachment.dataUrl} alt={attachment.name} className="max-h-[68vh] object-contain rounded shadow" />
-            )
-          ) : (
+        <div className="p-4 flex-1 overflow-auto flex items-center justify-center bg-slate-100 min-h-[260px]">
+          {!attachment.dataUrl ? (
             <div className="text-center text-xs text-slate-600 space-y-1">
-              <FileText className="w-10 h-10 text-[#0050A5] mx-auto" />
+              <FileText className="w-8 h-8 mx-auto text-[#0050A5]" />
               <div className="font-bold">{attachment.name}</div>
-              <div>Arquivo de demonstração vinculado à obra ({attachment.size || 'PDF'}).</div>
+              <div>Arquivo demonstrativo sem conteúdo binário carregado.</div>
             </div>
+          ) : isImage ? (
+            <img src={attachment.dataUrl} alt={attachment.name} className="max-h-[70vh] w-auto rounded shadow" />
+          ) : (
+            <iframe src={attachment.dataUrl} title={attachment.name} className="w-full h-[68vh] border-0 rounded" />
           )}
         </div>
       </div>
@@ -597,7 +609,7 @@ function AttachmentPreviewModal({ attachment, onClose }) {
 }
 
 // ============================================================================
-// VISÃO GERAL: PAINEL EXECUTIVO (9 KPIs, COMPOSIÇÃO FINANCEIRA, CARTEIRA)
+// VISÃO CONSOLIDADA: PAINEL GERAL (KPIs + COMPOSIÇÃO FINANCEIRA + CARTEIRA)
 // ============================================================================
 function OverviewPanel({
   projects,
@@ -606,124 +618,103 @@ function OverviewPanel({
   onOpenDrillDown,
   onRequestDeleteProject
 }) {
-  const portfolio = useMemo(() => {
+  const totals = useMemo(() => {
     const acc = {
       grossSale: 0,
       received: 0,
       toReceive: 0,
-      realizedCost: 0,
-      forecastCost: 0,
-      totalProjectedCost: 0,
-      realBalance: 0,
-      projectedProfit: 0,
       laborContracted: 0,
       matTotal: 0,
       eqTotal: 0,
-      taxesTotal: 0
+      taxesTotal: 0,
+      realizedCosts: 0,
+      forecastCosts: 0,
+      realBalance: 0,
+      projectedProfit: 0,
+      invoicedTotal: 0
     };
     projects.forEach((p) => {
       const m = calcProjectMetrics(p);
       acc.grossSale += m.grossSale;
       acc.received += m.received;
       acc.toReceive += m.toReceive;
-      acc.realizedCost += m.realizedCost;
-      acc.forecastCost += m.forecastCost;
-      acc.totalProjectedCost += m.totalProjectedCost;
-      acc.realBalance += m.realBalance;
-      acc.projectedProfit += m.projectedProfit;
       acc.laborContracted += m.laborContracted;
       acc.matTotal += m.matTotal;
       acc.eqTotal += m.eqTotal;
       acc.taxesTotal += m.taxesTotal;
+      acc.realizedCosts += m.realizedCosts;
+      acc.forecastCosts += m.forecastCosts;
+      acc.realBalance += m.realBalance;
+      acc.projectedProfit += m.projectedProfit;
+      acc.invoicedTotal += m.invoicedTotal;
     });
-    acc.marginPct = acc.grossSale > 0 ? (acc.projectedProfit / acc.grossSale) * 100 : 0;
+    acc.projectedMargin = acc.grossSale > 0 ? (acc.projectedProfit / acc.grossSale) * 100 : 0;
     return acc;
   }, [projects]);
 
-  const base = Math.max(1, portfolio.grossSale);
-  const pctReceived = Math.min(100, Math.max(0, (portfolio.received / base) * 100));
-  const pctMdo = Math.max(0, (portfolio.laborContracted / base) * 100);
-  const pctMat = Math.max(0, (portfolio.matTotal / base) * 100);
-  const pctEq = Math.max(0, (portfolio.eqTotal / base) * 100);
-  const pctTax = Math.max(0, (portfolio.taxesTotal / base) * 100);
-  const pctTotalExp = pctMdo + pctMat + pctEq + pctTax;
-  const pctProfit = Math.max(0, (portfolio.projectedProfit / base) * 100);
+  const base = Math.max(1, totals.grossSale);
+  const pctRec = Math.min(100, (totals.received / base) * 100);
+  const pctMdo = (totals.laborContracted / base) * 100;
+  const pctMat = (totals.matTotal / base) * 100;
+  const pctEq = (totals.eqTotal / base) * 100;
+  const pctTax = (totals.taxesTotal / base) * 100;
+  const totalExpenses = totals.laborContracted + totals.matTotal + totals.eqTotal + totals.taxesTotal;
+  const pctExpenses = (totalExpenses / base) * 100;
+  const pctProfit = Math.max(0, (totals.projectedProfit / base) * 100);
 
   return (
-    <div className="space-y-3">
-      <KpiStrip
-        metrics={portfolio}
-        onSelectKpi={(kpiKey) => onOpenDrillDown && onOpenDrillDown({ kpiKey, projectId: null })}
-      />
+    <div className="space-y-2.5">
+      <KpiStrip metrics={totals} onSelectKpi={(kpiKey) => onOpenDrillDown({ kpiKey, projectId: null })} />
 
       {/* Composição Financeira (% sobre Venda Bruta) */}
       <CollapsibleBlock title="Composição Financeira (% sobre Venda Bruta)" icon={PieChart}>
-        <div className="space-y-2.5 text-xs">
-          {/* 1. Venda Bruta */}
+        <div className="space-y-2 text-[11px]">
           <div>
             <div className="flex justify-between font-bold text-slate-800 mb-0.5">
-              <span>Venda Bruta Total</span>
-              <span>{formatBRL(portfolio.grossSale)} (100,0%)</span>
+              <span>Venda Bruta</span>
+              <span>{formatBRL(totals.grossSale)} (100,0%)</span>
             </div>
-            <div className="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+            <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
               <div className="h-full bg-[#0050A5]" style={{ width: '100%' }} />
             </div>
           </div>
 
-          {/* 2. Recebido */}
           <div>
             <div className="flex justify-between font-bold text-emerald-900 mb-0.5">
               <span>Recebido</span>
-              <span>{formatBRL(portfolio.received)} ({pctReceived.toFixed(1)}%)</span>
+              <span>{formatBRL(totals.received)} ({pctRec.toFixed(1)}%)</span>
             </div>
-            <div className="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
-              <div className="h-full bg-emerald-600" style={{ width: `${pctReceived}%` }} />
+            <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+              <div className="h-full bg-emerald-600" style={{ width: `${pctRec}%` }} />
             </div>
           </div>
 
-          {/* 3. Despesas Segmentadas (MDO + Materiais + Equipamentos + Impostos) */}
           <div>
             <div className="flex justify-between font-bold text-slate-800 mb-0.5">
-              <span>Despesas Totais Projetadas (MDO + Materiais + Equip. + Impostos)</span>
-              <span>{formatBRL(portfolio.totalProjectedCost)} ({pctTotalExp.toFixed(1)}%)</span>
+              <span>Despesas (MDO + Materiais + Equipamentos + Impostos)</span>
+              <span>{formatBRL(totalExpenses)} ({pctExpenses.toFixed(1)}%)</span>
             </div>
-            <div className="w-full h-3.5 bg-slate-200 rounded-full overflow-hidden flex">
-              <div className="h-full bg-amber-500" style={{ width: `${Math.min(100, pctMdo)}%` }} title="Mão de Obra" />
-              <div className="h-full bg-[#00A2C9]" style={{ width: `${Math.min(100, pctMat)}%` }} title="Materiais" />
-              <div className="h-full bg-indigo-600" style={{ width: `${Math.min(100, pctEq)}%` }} title="Equipamentos" />
-              <div className="h-full bg-rose-600" style={{ width: `${Math.min(100, pctTax)}%` }} title="Impostos" />
+            <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden flex">
+              <div className="h-full bg-rose-600" style={{ width: `${Math.min(100, pctMdo)}%` }} title="Mão de Obra" />
+              <div className="h-full bg-amber-500" style={{ width: `${Math.min(100, pctMat)}%` }} title="Materiais" />
+              <div className="h-full bg-cyan-600" style={{ width: `${Math.min(100, pctEq)}%` }} title="Equipamentos" />
+              <div className="h-full bg-purple-600" style={{ width: `${Math.min(100, pctTax)}%` }} title="Impostos" />
             </div>
-            <div className="flex flex-wrap gap-3 mt-1 text-[10.5px] text-slate-700">
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block" />
-                Mão de Obra: <b>{formatBRL(portfolio.laborContracted)}</b> ({pctMdo.toFixed(1)}%)
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#00A2C9] inline-block" />
-                Materiais: <b>{formatBRL(portfolio.matTotal)}</b> ({pctMat.toFixed(1)}%)
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-xs bg-indigo-600 inline-block" />
-                Equipamentos: <b>{formatBRL(portfolio.eqTotal)}</b> ({pctEq.toFixed(1)}%)
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-xs bg-rose-600 inline-block" />
-                Impostos: <b>{formatBRL(portfolio.taxesTotal)}</b> ({pctTax.toFixed(1)}%)
-              </span>
+            <div className="flex flex-wrap gap-3 text-[10px] text-slate-600 mt-1">
+              <span className="flex items-center gap-1"><i className="w-2 h-2 rounded-full bg-rose-600 inline-block" /> MDO: {formatBRL(totals.laborContracted)} ({pctMdo.toFixed(1)}%)</span>
+              <span className="flex items-center gap-1"><i className="w-2 h-2 rounded-full bg-amber-500 inline-block" /> Mat.: {formatBRL(totals.matTotal)} ({pctMat.toFixed(1)}%)</span>
+              <span className="flex items-center gap-1"><i className="w-2 h-2 rounded-full bg-cyan-600 inline-block" /> Equip.: {formatBRL(totals.eqTotal)} ({pctEq.toFixed(1)}%)</span>
+              <span className="flex items-center gap-1"><i className="w-2 h-2 rounded-full bg-purple-600 inline-block" /> Imp.: {formatBRL(totals.taxesTotal)} ({pctTax.toFixed(1)}%)</span>
             </div>
           </div>
 
-          {/* 4. Lucro Projetado */}
           <div>
-            <div className="flex justify-between font-bold text-[#0050A5] mb-0.5">
+            <div className="flex justify-between font-bold text-indigo-950 mb-0.5">
               <span>Lucro Projetado</span>
-              <span>{formatBRL(portfolio.projectedProfit)} ({portfolio.marginPct.toFixed(1)}%)</span>
+              <span>{formatBRL(totals.projectedProfit)} ({totals.projectedMargin.toFixed(1)}%)</span>
             </div>
-            <div className="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
-              <div
-                className={`h-full ${portfolio.projectedProfit >= 0 ? 'bg-[#007B9E]' : 'bg-rose-600'}`}
-                style={{ width: `${Math.min(100, pctProfit)}%` }}
-              />
+            <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+              <div className="h-full bg-indigo-600" style={{ width: `${Math.min(100, pctProfit)}%` }} />
             </div>
           </div>
         </div>
@@ -753,52 +744,34 @@ function OverviewPanel({
                 <th className="py-1.5 px-2 text-left">Etapa</th>
                 <th className="py-1.5 px-2 text-right">Venda Bruta</th>
                 <th className="py-1.5 px-2 text-right">Recebido</th>
-                <th className="py-1.5 px-2 text-right">Saldo Real</th>
                 <th className="py-1.5 px-2 text-right">Lucro Proj.</th>
-                <th className="py-1.5 px-2 text-center">Progresso</th>
-                <th className="py-1.5 px-1.5 text-center"></th>
+                <th className="py-1.5 px-2 text-center">Avanço</th>
+                <th className="py-1.5 px-2 text-center">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {projects.map((p) => {
                 const m = calcProjectMetrics(p);
                 return (
-                  <tr key={p.id} className="hover:bg-blue-50/50">
-                    <td className="py-1.5 px-2.5">
+                  <tr key={p.id} className="hover:bg-blue-50/40">
+                    <td className="py-1.5 px-2.5 text-[10px]">
                       <button
                         type="button"
                         onClick={() => onSelectProject(p.id)}
-                        className="text-left group"
+                        className="font-bold text-[#0050A5] hover:underline text-left block"
                       >
-                        <div className="text-[10px] font-black text-[#0050A5] group-hover:underline">
-                          {p.nickname}
-                        </div>
-                        <div className="text-[10px] text-slate-600">
-                          {p.client || 'Sem cliente'} • {p.neighborhood || p.address || ''}
-                        </div>
+                        {p.nickname}
                       </button>
+                      <span className="text-slate-600">{p.client} • {p.neighborhood || p.address}</span>
                     </td>
-                    <td className="py-1.5 px-2">
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-[#0050A5] border border-blue-200 whitespace-nowrap">
-                        {p.stage}
-                      </span>
-                    </td>
+                    <td className="py-1.5 px-2 text-[10px] font-semibold text-slate-800">{p.stage}</td>
                     <td className="py-1.5 px-2 text-right font-bold">{formatBRL(m.grossSale)}</td>
-                    <td className="py-1.5 px-2 text-right font-bold text-emerald-800">{formatBRL(m.received)}</td>
-                    <td className={`py-1.5 px-2 text-right font-bold ${m.realBalance >= 0 ? 'text-slate-900' : 'text-rose-700'}`}>
-                      {formatBRL(m.realBalance)}
-                    </td>
-                    <td className="py-1.5 px-2 text-right font-black text-[#0050A5]">
-                      {formatBRL(m.projectedProfit)}
-                      <span className="block text-[9.5px] font-normal text-slate-500">{m.marginPct.toFixed(1)}%</span>
-                    </td>
+                    <td className="py-1.5 px-2 text-right text-emerald-800 font-bold">{formatBRL(m.received)}</td>
+                    <td className="py-1.5 px-2 text-right text-[#0050A5] font-black">{formatBRL(m.projectedProfit)}</td>
                     <td className="py-1.5 px-2 text-center">
-                      <div className="inline-flex items-center gap-1">
-                        <MiniRing pct={m.pctStage} size={26} stroke={3} color="#0050A5" />
-                        <MiniRing pct={m.pctChecklist} size={26} stroke={3} color="#00A2C9" />
-                      </div>
+                      <MiniRing pct={m.pctStage} size={26} stroke={3} color="#0050A5" />
                     </td>
-                    <td className="py-1.5 px-1.5 text-center whitespace-nowrap">
+                    <td className="py-1.5 px-2 text-center whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => onSelectProject(p.id)}
@@ -827,25 +800,23 @@ function OverviewPanel({
 }
 
 // ============================================================================
-// VISÃO CONSOLIDADA: GESTÃO FINANCEIRA (DRE CONSOLIDADO)
+// VISÃO CONSOLIDADA: GESTÃO FINANCEIRA (DRE CONSOLIDADO DA CARTEIRA)
 // ============================================================================
 function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
-  const rows = projects.map((p) => ({ project: p, m: calcProjectMetrics(p) }));
+  const rows = projects.map((p) => ({ project: p, metrics: calcProjectMetrics(p) }));
   const tot = rows.reduce(
     (acc, r) => ({
-      grossSale: acc.grossSale + r.m.grossSale,
-      received: acc.received + r.m.received,
-      laborContracted: acc.laborContracted + r.m.laborContracted,
-      matTotal: acc.matTotal + r.m.matTotal,
-      eqTotal: acc.eqTotal + r.m.eqTotal,
-      taxesTotal: acc.taxesTotal + r.m.taxesTotal,
-      projectedProfit: acc.projectedProfit + r.m.projectedProfit
+      grossSale: acc.grossSale + r.metrics.grossSale,
+      received: acc.received + r.metrics.received,
+      realizedCosts: acc.realizedCosts + r.metrics.realizedCosts,
+      forecastCosts: acc.forecastCosts + r.metrics.forecastCosts,
+      projectedProfit: acc.projectedProfit + r.metrics.projectedProfit
     }),
-    { grossSale: 0, received: 0, laborContracted: 0, matTotal: 0, eqTotal: 0, taxesTotal: 0, projectedProfit: 0 }
+    { grossSale: 0, received: 0, realizedCosts: 0, forecastCosts: 0, projectedProfit: 0 }
   );
 
   return (
-    <CollapsibleBlock title="DRE Consolidado da Carteira de Obras" icon={PieChart} darkHeader bodyClassName="p-0">
+    <CollapsibleBlock title="Gestão Financeira & DRE Consolidado por Obra" icon={PieChart} darkHeader bodyClassName="p-0">
       <div className="overflow-x-auto">
         <table className="w-full text-[11px] border-collapse">
           <thead className="bg-slate-100 text-[10px] uppercase text-slate-700 border-b border-slate-300">
@@ -853,34 +824,32 @@ function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
               <th className="py-2 px-2.5 text-left">Obra</th>
               <th className="py-2 px-2 text-right">Venda Bruta</th>
               <th className="py-2 px-2 text-right">Recebido</th>
-              <th className="py-2 px-2 text-right">Mão de Obra</th>
-              <th className="py-2 px-2 text-right">Materiais</th>
-              <th className="py-2 px-2 text-right">Equipam.</th>
-              <th className="py-2 px-2 text-right">Impostos</th>
-              <th className="py-2 px-2 text-right">Lucro Proj.</th>
+              <th className="py-2 px-2 text-right">Custo Realizado</th>
+              <th className="py-2 px-2 text-right">Custo Previsto</th>
+              <th className="py-2 px-2 text-right">Lucro Projetado</th>
               <th className="py-2 px-2 text-right">Margem</th>
+              <th className="py-2 px-2 text-center">DRE</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
-            {rows.map(({ project: p, m }) => (
+            {rows.map(({ project: p, metrics: m }) => (
               <tr key={p.id} className="hover:bg-blue-50/40">
-                <td className="py-1.5 px-2.5">
+                <td className="py-1.5 px-2.5 font-bold text-[#0050A5]">{p.nickname}</td>
+                <td className="py-1.5 px-2 text-right font-semibold">{formatBRL(m.grossSale)}</td>
+                <td className="py-1.5 px-2 text-right text-emerald-800 font-semibold">{formatBRL(m.received)}</td>
+                <td className="py-1.5 px-2 text-right text-rose-700">{formatBRL(m.realizedCosts)}</td>
+                <td className="py-1.5 px-2 text-right text-amber-800">{formatBRL(m.forecastCosts)}</td>
+                <td className="py-1.5 px-2 text-right font-black text-[#041028]">{formatBRL(m.projectedProfit)}</td>
+                <td className="py-1.5 px-2 text-right font-bold">{m.projectedMargin.toFixed(1)}%</td>
+                <td className="py-1.5 px-2 text-center">
                   <button
                     type="button"
                     onClick={() => onOpenProjectTab(p.id, 'dre')}
-                    className="font-bold text-[#0050A5] hover:underline text-left"
+                    className="text-[10px] font-bold bg-[#0050A5] text-white px-2 py-0.5 rounded"
                   >
-                    {p.nickname}
+                    Ver DRE
                   </button>
                 </td>
-                <td className="py-1.5 px-2 text-right font-bold">{formatBRL(m.grossSale)}</td>
-                <td className="py-1.5 px-2 text-right text-emerald-800">{formatBRL(m.received)}</td>
-                <td className="py-1.5 px-2 text-right text-rose-700">{formatBRL(m.laborContracted)}</td>
-                <td className="py-1.5 px-2 text-right text-rose-700">{formatBRL(m.matTotal)}</td>
-                <td className="py-1.5 px-2 text-right text-rose-700">{formatBRL(m.eqTotal)}</td>
-                <td className="py-1.5 px-2 text-right text-rose-700">{formatBRL(m.taxesTotal)}</td>
-                <td className="py-1.5 px-2 text-right font-black text-[#0050A5]">{formatBRL(m.projectedProfit)}</td>
-                <td className="py-1.5 px-2 text-right font-bold">{m.marginPct.toFixed(1)}%</td>
               </tr>
             ))}
           </tbody>
@@ -889,14 +858,13 @@ function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
               <td className="py-2 px-2.5">TOTAL CARTEIRA</td>
               <td className="py-2 px-2 text-right">{formatBRL(tot.grossSale)}</td>
               <td className="py-2 px-2 text-right text-emerald-800">{formatBRL(tot.received)}</td>
-              <td className="py-2 px-2 text-right text-rose-800">{formatBRL(tot.laborContracted)}</td>
-              <td className="py-2 px-2 text-right text-rose-800">{formatBRL(tot.matTotal)}</td>
-              <td className="py-2 px-2 text-right text-rose-800">{formatBRL(tot.eqTotal)}</td>
-              <td className="py-2 px-2 text-right text-rose-800">{formatBRL(tot.taxesTotal)}</td>
-              <td className="py-2 px-2 text-right text-[#0050A5]">{formatBRL(tot.projectedProfit)}</td>
+              <td className="py-2 px-2 text-right text-rose-700">{formatBRL(tot.realizedCosts)}</td>
+              <td className="py-2 px-2 text-right text-amber-800">{formatBRL(tot.forecastCosts)}</td>
+              <td className="py-2 px-2 text-right">{formatBRL(tot.projectedProfit)}</td>
               <td className="py-2 px-2 text-right">
                 {tot.grossSale > 0 ? ((tot.projectedProfit / tot.grossSale) * 100).toFixed(1) : '0.0'}%
               </td>
+              <td />
             </tr>
           </tfoot>
         </table>
@@ -906,16 +874,48 @@ function GestaoFinanceiraView({ projects, onOpenProjectTab }) {
 }
 
 // ============================================================================
-// VISÃO CONSOLIDADA: GESTÃO DE PRAZOS
+// VISÃO CONSOLIDADA: GESTÃO DE PRAZOS (COM DRILL-DOWN DA OBRA POR ETAPA)
 // ============================================================================
 function GestaoPrazosView({ projects, onOpenProjectTab }) {
+  const [expandedProjectIds, setExpandedProjectIds] = useState({});
+  const today = todayISO();
+
+  const toggleProjectDrill = (projId) => {
+    setExpandedProjectIds((prev) => ({ ...prev, [projId]: !prev[projId] }));
+  };
+
+  const getProjectStages = (p) => {
+    if (Array.isArray(p.stageSchedule) && p.stageSchedule.length > 0) {
+      return p.stageSchedule;
+    }
+    if (Array.isArray(p.stageHistory) && p.stageHistory.length > 0) {
+      return [...p.stageHistory].reverse().map((h, idx, arr) => ({
+        id: h.id || `ss-mig-${idx}`,
+        stage: h.stage,
+        startDate: h.date || '',
+        forecastDays: '',
+        forecastEndDate: '',
+        endDate:
+          idx < arr.length - 1
+            ? arr[idx + 1].date || ''
+            : p.stage === 'Concluída'
+            ? h.date || ''
+            : '',
+        status:
+          idx < arr.length - 1 || p.stage === 'Concluída' ? 'Concluída' : 'Em Andamento',
+        notes: h.notes || ''
+      }));
+    }
+    return [];
+  };
+
   return (
-    <CollapsibleBlock title="Gestão Consolidada de Prazos & Etapas" icon={Clock} darkHeader bodyClassName="p-0">
+    <CollapsibleBlock title="Gestão Consolidada de Prazos & Etapas (Clique na Obra para Drill-Down)" icon={Clock} darkHeader bodyClassName="p-0">
       <div className="overflow-x-auto">
         <table className="w-full text-[11px] border-collapse">
           <thead className="bg-slate-100 text-[10px] uppercase text-slate-700 border-b border-slate-300">
             <tr>
-              <th className="py-2 px-2.5 text-left">Obra</th>
+              <th className="py-2 px-2.5 text-left">Obra (Drill-Down Etapas)</th>
               <th className="py-2 px-2 text-left">Etapa Atual</th>
               <th className="py-2 px-2 text-center">Início</th>
               <th className="py-2 px-2 text-center">Prazo</th>
@@ -923,42 +923,193 @@ function GestaoPrazosView({ projects, onOpenProjectTab }) {
               <th className="py-2 px-2 text-center">Avanço Etapa</th>
               <th className="py-2 px-2 text-center">Checklist</th>
               <th className="py-2 px-2 text-center">Status Prazo</th>
+              <th className="py-2 px-2 text-center">Ações</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             {projects.map((p) => {
               const m = calcProjectMetrics(p);
+              const isExpanded = !!expandedProjectIds[p.id];
+              const stages = getProjectStages(p);
+
               return (
-                <tr key={p.id} className="hover:bg-blue-50/40">
-                  <td className="py-1.5 px-2.5">
-                    <button
-                      type="button"
-                      onClick={() => onOpenProjectTab(p.id, 'onepage')}
-                      className="font-bold text-[#0050A5] hover:underline text-left"
+                <React.Fragment key={p.id}>
+                  <tr
+                    onClick={() => toggleProjectDrill(p.id)}
+                    className={`cursor-pointer transition ${
+                      isExpanded ? 'bg-blue-50/80' : 'hover:bg-blue-50/40'
+                    }`}
+                  >
+                    <td className="py-1.5 px-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-4 h-4 rounded bg-white border border-slate-300 flex items-center justify-center text-[11px] font-black text-[#0050A5] shrink-0">
+                          {isExpanded ? '−' : '+'}
+                        </span>
+                        <div>
+                          <div className="font-black text-[#0050A5]">{p.nickname}</div>
+                          <div className="text-[9.5px] text-slate-500">
+                            {stages.length} {stages.length === 1 ? 'etapa registrada' : 'etapas registradas'}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-1.5 px-2 font-semibold">{p.stage}</td>
+                    <td className="py-1.5 px-2 text-center">{formatDateBR(p.startDate)}</td>
+                    <td className="py-1.5 px-2 text-center">{p.deadlineDays}d {p.deadlineType}</td>
+                    <td className="py-1.5 px-2 text-center font-bold">{formatDateBR(m.estimatedEndDate)}</td>
+                    <td className="py-1.5 px-2 text-center font-bold">{m.pctStage}%</td>
+                    <td className="py-1.5 px-2 text-center">{m.pctChecklist}%</td>
+                    <td className="py-1.5 px-2 text-center">
+                      {p.stage === 'Concluída' ? (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">Concluída</span>
+                      ) : m.isOverdue ? (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800">
+                          Atrasada (+{m.daysOverdue}d)
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-100 text-cyan-900">
+                          {m.daysRemaining}d restantes
+                        </span>
+                      )}
+                    </td>
+                    <td
+                      className="py-1.5 px-2 text-center whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      {p.nickname}
-                    </button>
-                  </td>
-                  <td className="py-1.5 px-2 font-semibold">{p.stage}</td>
-                  <td className="py-1.5 px-2 text-center">{formatDateBR(p.startDate)}</td>
-                  <td className="py-1.5 px-2 text-center">{p.deadlineDays}d {p.deadlineType}</td>
-                  <td className="py-1.5 px-2 text-center font-bold">{formatDateBR(m.estimatedEndDate)}</td>
-                  <td className="py-1.5 px-2 text-center">{m.pctStage}%</td>
-                  <td className="py-1.5 px-2 text-center">{m.pctChecklist}%</td>
-                  <td className="py-1.5 px-2 text-center">
-                    {p.stage === 'Concluída' ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">Concluída</span>
-                    ) : m.isOverdue ? (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800">
-                        Atrasada (+{m.daysOverdue}d)
-                      </span>
-                    ) : (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-100 text-cyan-900">
-                        {m.daysRemaining}d restantes
-                      </span>
-                    )}
-                  </td>
-                </tr>
+                      <button
+                        type="button"
+                        onClick={() => toggleProjectDrill(p.id)}
+                        className="text-[10px] font-bold bg-white border border-slate-300 hover:border-[#0050A5] text-[#0050A5] px-2 py-0.5 rounded mr-1"
+                      >
+                        {isExpanded ? 'Ocultar' : 'Etapas'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenProjectTab(p.id, 'onepage')}
+                        className="text-[10px] font-bold bg-[#0050A5] text-white px-2 py-0.5 rounded"
+                      >
+                        Abrir Obra
+                      </button>
+                    </td>
+                  </tr>
+
+                  {isExpanded && (
+                    <tr className="bg-slate-50/90">
+                      <td colSpan={9} className="p-2.5 pl-6 border-t border-blue-200">
+                        <div className="bg-white border border-blue-200 rounded-lg overflow-hidden shadow-2xs">
+                          <div className="bg-blue-50/90 px-3 py-1.5 border-b border-blue-200 flex items-center justify-between">
+                            <span className="text-[10.5px] font-black text-[#041028] uppercase">
+                              Cronograma Detalhado por Etapa — {p.nickname}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onOpenProjectTab(p.id, 'onepage')}
+                              className="text-[10px] font-bold text-[#0050A5] hover:underline"
+                            >
+                              Editar datas na aba 1 Página →
+                            </button>
+                          </div>
+
+                          {stages.length === 0 ? (
+                            <div className="p-3 text-center text-[11px] text-slate-500">
+                              Nenhuma etapa registrada no cronograma desta obra ainda.
+                            </div>
+                          ) : (
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-[10.5px] border-collapse">
+                                <thead className="bg-slate-100 text-[9.5px] uppercase text-slate-600 border-b border-slate-200">
+                                  <tr>
+                                    <th className="py-1 px-2.5 text-left">Etapa</th>
+                                    <th className="py-1 px-2 text-center">Data Início</th>
+                                    <th className="py-1 px-2 text-right">Prev. (Dias)</th>
+                                    <th className="py-1 px-2 text-center">Previsão Prazo</th>
+                                    <th className="py-1 px-2 text-center">Data Término</th>
+                                    <th className="py-1 px-2 text-center">Dias Etapa</th>
+                                    <th className="py-1 px-2 text-center">Situação / Desvio</th>
+                                    <th className="py-1 px-2.5 text-left">Observação</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-200">
+                                  {stages.map((st) => {
+                                    const refEnd = st.endDate || (st.startDate ? today : '');
+                                    const elapsedDays =
+                                      st.startDate && refEnd
+                                        ? Math.max(1, diffDaysBetween(st.startDate, refEnd) + 1)
+                                        : null;
+                                    const forecastDaysNum =
+                                      st.forecastDays !== '' &&
+                                      st.forecastDays !== null &&
+                                      !Number.isNaN(Number(st.forecastDays))
+                                        ? Number(st.forecastDays)
+                                        : st.startDate && st.forecastEndDate
+                                        ? Math.max(1, diffDaysBetween(st.startDate, st.forecastEndDate) + 1)
+                                        : null;
+
+                                    let delayDays = 0;
+                                    if (st.forecastEndDate) {
+                                      const compareDate = st.endDate || today;
+                                      delayDays = diffDaysBetween(st.forecastEndDate, compareDate);
+                                    } else if (elapsedDays !== null && forecastDaysNum !== null) {
+                                      delayDays = elapsedDays - forecastDaysNum;
+                                    }
+
+                                    const isDone = Boolean(st.endDate);
+                                    const isStarted = Boolean(st.startDate);
+
+                                    return (
+                                      <tr key={st.id} className="hover:bg-blue-50/30">
+                                        <td className="py-1 px-2.5 font-bold text-slate-900">{st.stage}</td>
+                                        <td className="py-1 px-2 text-center">{formatDateBR(st.startDate)}</td>
+                                        <td className="py-1 px-2 text-right font-semibold">
+                                          {forecastDaysNum !== null ? `${forecastDaysNum}d` : '—'}
+                                        </td>
+                                        <td className="py-1 px-2 text-center">{formatDateBR(st.forecastEndDate)}</td>
+                                        <td className="py-1 px-2 text-center font-semibold">{formatDateBR(st.endDate)}</td>
+                                        <td className="py-1 px-2 text-center font-black text-[#0050A5]">
+                                          {elapsedDays !== null
+                                            ? `${elapsedDays} ${elapsedDays === 1 ? 'dia' : 'dias'}${!isDone ? ' (em curso)' : ''}`
+                                            : '—'}
+                                        </td>
+                                        <td className="py-1 px-2 text-center">
+                                          {isDone ? (
+                                            delayDays > 0 ? (
+                                              <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">
+                                                Concluída (+{delayDays}d)
+                                              </span>
+                                            ) : (
+                                              <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                                                Concluída no Prazo
+                                              </span>
+                                            )
+                                          ) : isStarted ? (
+                                            delayDays > 0 ? (
+                                              <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-rose-100 text-rose-800">
+                                                Atrasada (+{delayDays}d)
+                                              </span>
+                                            ) : (
+                                              <span className="text-[9.5px] font-black px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-900">
+                                                Em Andamento
+                                              </span>
+                                            )
+                                          ) : (
+                                            <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                                              Aguardando
+                                            </span>
+                                          )}
+                                        </td>
+                                        <td className="py-1 px-2.5 text-slate-600">{st.notes || '—'}</td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
               );
             })}
           </tbody>
@@ -1550,21 +1701,6 @@ const SYSTEM_USERS = [
     allowedTabs: ['cadastro', 'solicitacao', 'checklists']
   }
 ];
-
-const STAGES = [
-  'Não Iniciado',
-  'Locação e Escavação',
-  'Armação / Ferragem',
-  'Hidráulica Base',
-  'Concretagem Estrutural',
-  'Impermeabilização',
-  'Revestimento e Acabamento',
-  'Casa de Máquinas / Equipamentos',
-  'Enchimento e Tratamento',
-  'Concluída'
-];
-
-const ITEM_STATUSES = ['A Comprar', 'Comprado Não Entregue', 'Entregue'];
 
 const DEFAULT_CHECKLIST_TEMPLATE = [
   { id: 'c1', stage: 'Locação e Escavação', item: 'Marcação de gabarito, níveis e esquadro conferidos', checked: false, checkedBy: '', checkedAt: '', subitems: [] },
@@ -4249,7 +4385,7 @@ function LoginScreen({ onLoginSuccess, accessLogs }) {
 }
 
 // ============================================================================
-// COMPONENTE PRINCIPAL: APP LAZERTEC ERP (v2.14)
+// COMPONENTE PRINCIPAL: APP LAZERTEC ERP (v2.19)
 // ============================================================================
 export default function App() {
   const [currentUser, setCurrentUser] = useState(() => {
@@ -5359,4 +5495,4 @@ export default function App() {
       />
     </div>
   );
-} 
+}
