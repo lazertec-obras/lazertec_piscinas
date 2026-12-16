@@ -56,12 +56,36 @@ import {
 } from 'lucide-react';
 
 // ============================================================================
-// CONFIGURAÇÕES INICIAIS & CONSTANTES LAZERTEC PISCINAS (v2.14)
+// CONFIGURAÇÕES INICIAIS & CONSTANTES LAZERTEC PISCINAS (v2.16)
 // ============================================================================
-const DEFAULT_SUPABASE_URL = 'https://nojtlsfhpuesvhhfsbhy.supabase.co';
-const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5vanRsc2ZocHVlc3ZoaGZzYmh5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4Njc0MjMsImV4cCI6MjExMjQ0MzQyM30.E7aTiOmFuNJV6qV1_oJZmLOnbQjYBSYFHl26LGEXJGw';
-const DEFAULT_GEMINI_API_KEY = '';
-const APP_VERSION = 'v2.15';
+const readEnvVar = (key) => {
+  try {
+    if (typeof process !== 'undefined' && process.env && process.env[key]) {
+      return process.env[key];
+    }
+  } catch {}
+  try {
+    if (typeof window !== 'undefined' && window.__ENV__ && window.__ENV__[key]) {
+      return window.__ENV__[key];
+    }
+  } catch {}
+  try {
+    const metaEnv = new Function('return (typeof import.meta !== "undefined" && import.meta.env) || {}')();
+    if (metaEnv && metaEnv[key]) return metaEnv[key];
+  } catch {}
+  return '';
+};
+
+const ENV_SUPABASE_URL = readEnvVar('VITE_SUPABASE_URL');
+const ENV_SUPABASE_KEY = readEnvVar('VITE_SUPABASE_ANON_KEY');
+const ENV_GEMINI_KEY = readEnvVar('VITE_GEMINI_API_KEY');
+
+const DEFAULT_SUPABASE_URL = ENV_SUPABASE_URL || 'https://nojtlsfhpuesvhhfsbhy.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY =
+  ENV_SUPABASE_KEY ||
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5vanRsc2ZocHVlc3ZoaGZzYmh5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY4Njc0MjMsImV4cCI6MjExMjQ0MzQyM30.E7aTiOmFuNJV6qV1_oJZmLOnbQjYBSYFHl26LGEXJGw';
+const DEFAULT_GEMINI_API_KEY = ENV_GEMINI_KEY;
+const APP_VERSION = 'v2.16';
 
 const STORAGE_KEYS = {
   PROJECTS: 'lazertec_erp_projects_v2',
@@ -4899,16 +4923,17 @@ export default function App() {
   });
 
   const [supabaseUrl, setSupabaseUrl] = useState(
-    () => localStorage.getItem(STORAGE_KEYS.SUPABASE_URL) || DEFAULT_SUPABASE_URL
+    () => (localStorage.getItem(STORAGE_KEYS.SUPABASE_URL) || DEFAULT_SUPABASE_URL || '').trim().replace(/\/+$/, '')
   );
   const [supabaseKey, setSupabaseKey] = useState(
-    () => localStorage.getItem(STORAGE_KEYS.SUPABASE_KEY) || DEFAULT_SUPABASE_ANON_KEY
+    () => (localStorage.getItem(STORAGE_KEYS.SUPABASE_KEY) || DEFAULT_SUPABASE_ANON_KEY || '').trim()
   );
   const [geminiKey, setGeminiKey] = useState(
-    () => localStorage.getItem(STORAGE_KEYS.GEMINI_KEY) || DEFAULT_GEMINI_API_KEY
+    () => (localStorage.getItem(STORAGE_KEYS.GEMINI_KEY) || DEFAULT_GEMINI_API_KEY || '').trim()
   );
 
   const [syncStatus, setSyncStatus] = useState('local'); // 'local' | 'syncing' | 'online' | 'error'
+  const [syncMessage, setSyncMessage] = useState('');
   const [showCloudModal, setShowCloudModal] = useState(false);
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [newProjName, setNewProjName] = useState('');
@@ -4945,45 +4970,68 @@ export default function App() {
   }, [accessLogs]);
 
   // Sincronização inicial com Supabase se configurado
+  const pullFromCloud = async (customUrl = supabaseUrl, customKey = supabaseKey) => {
+    const cleanUrl = (customUrl || '').trim().replace(/\/+$/, '');
+    const cleanKey = (customKey || '').trim();
+    if (!cleanUrl || !cleanKey) {
+      setSyncStatus('local');
+      setSyncMessage('Informe a Supabase URL e a Anon Key para conectar.');
+      return false;
+    }
+    setSyncStatus('syncing');
+    setSyncMessage('Conectando ao Supabase...');
+    try {
+      const res = await fetch(`${cleanUrl}/rest/v1/lazertec_obras?select=*`, {
+        headers: {
+          apikey: cleanKey,
+          Authorization: `Bearer ${cleanKey}`
+        }
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        let detail = `Erro HTTP ${res.status}`;
+        if (res.status === 404 || errText.includes('lazertec_obras')) {
+          detail = 'Tabela "lazertec_obras" não encontrada. Rode o script SQL no Supabase.';
+        } else if (res.status === 401 || res.status === 403) {
+          detail = 'Chave Anon Key inválida ou bloqueada por permissão RLS.';
+        }
+        throw new Error(detail);
+      }
+      const rows = await res.json();
+      if (Array.isArray(rows) && rows.length > 0) {
+        const cloudProjects = rows.map((r) => r.dados).filter(Boolean);
+        if (cloudProjects.length > 0) setProjects(cloudProjects);
+        setSyncStatus('online');
+        setSyncMessage(`Conectado! ${cloudProjects.length} obra(s) sincronizada(s) da nuvem.`);
+      } else {
+        setSyncStatus('online');
+        setSyncMessage('Conectado! Nenhuma obra na nuvem ainda — clique em "Enviar Obras Locais para Nuvem".');
+      }
+      return true;
+    } catch (err) {
+      setSyncStatus('error');
+      setSyncMessage(err?.message || 'Falha de rede ao conectar no Supabase. Verifique a URL.');
+      return false;
+    }
+  };
+
   useEffect(() => {
     if (!supabaseUrl || !supabaseKey) return;
-    let active = true;
-    const pullFromCloud = async () => {
-      setSyncStatus('syncing');
-      try {
-        const res = await fetch(`${supabaseUrl}/rest/v1/lazertec_obras?select=*`, {
-          headers: {
-            apikey: supabaseKey,
-            Authorization: `Bearer ${supabaseKey}`
-          }
-        });
-        if (!res.ok) throw new Error('Falha Supabase');
-        const rows = await res.json();
-        if (active && Array.isArray(rows) && rows.length > 0) {
-          const cloudProjects = rows.map((r) => r.dados).filter(Boolean);
-          if (cloudProjects.length > 0) setProjects(cloudProjects);
-        }
-        if (active) setSyncStatus('online');
-      } catch {
-        if (active) setSyncStatus('error');
-      }
-    };
-    pullFromCloud();
-    return () => {
-      active = false;
-    };
+    pullFromCloud(supabaseUrl, supabaseKey);
   }, [supabaseUrl, supabaseKey]);
 
   const upsertProjectToCloud = async (proj) => {
-    if (!supabaseUrl || !supabaseKey) return;
+    const cleanUrl = (supabaseUrl || '').trim().replace(/\/+$/, '');
+    const cleanKey = (supabaseKey || '').trim();
+    if (!cleanUrl || !cleanKey) return false;
     setSyncStatus('syncing');
     try {
       const m = calcProjectMetrics(proj);
-      const res = await fetch(`${supabaseUrl}/rest/v1/lazertec_obras`, {
+      const res = await fetch(`${cleanUrl}/rest/v1/lazertec_obras`, {
         method: 'POST',
         headers: {
-          apikey: supabaseKey,
-          Authorization: `Bearer ${supabaseKey}`,
+          apikey: cleanKey,
+          Authorization: `Bearer ${cleanKey}`,
           'Content-Type': 'application/json',
           Prefer: 'resolution=merge-duplicates'
         },
@@ -5000,16 +5048,34 @@ export default function App() {
           updated_by: currentUser?.login || 'Sistema'
         })
       });
-      setSyncStatus(res.ok ? 'online' : 'error');
-    } catch {
+      if (!res.ok) {
+        const errBody = await res.text();
+        setSyncStatus('error');
+        setSyncMessage(`Erro ao salvar obra (${res.status}): ${errBody.slice(0, 100)}`);
+        return false;
+      }
+      setSyncStatus('online');
+      setSyncMessage('Dados sincronizados com sucesso!');
+      return true;
+    } catch (err) {
       setSyncStatus('error');
+      setSyncMessage(err?.message || 'Erro de conexão ao enviar dados.');
+      return false;
     }
   };
 
   const pushAllProjectsToCloud = async () => {
-    if (!supabaseUrl || !supabaseKey) return;
+    if (!supabaseUrl || !supabaseKey) {
+      setSyncMessage('Preencha a Supabase URL e a Anon Key primeiro.');
+      return;
+    }
+    let okCount = 0;
     for (const p of projects) {
-      await upsertProjectToCloud(p);
+      const ok = await upsertProjectToCloud(p);
+      if (ok) okCount++;
+    }
+    if (okCount === projects.length) {
+      setSyncMessage(`${okCount} obra(s) enviada(s) para o Supabase com sucesso!`);
     }
   };
 
@@ -5429,12 +5495,22 @@ export default function App() {
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                   : syncStatus === 'error'
                   ? 'bg-rose-50 text-rose-800 border-rose-300'
+                  : syncStatus === 'syncing'
+                  ? 'bg-amber-50 text-amber-800 border-amber-300'
                   : 'bg-slate-100 text-slate-700 border-slate-300'
               }`}
               title="Configurações de Nuvem Supabase, IA e Logs"
             >
               {syncStatus === 'online' ? <Cloud className="w-3.5 h-3.5" /> : <CloudOff className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{syncStatus === 'online' ? 'Supabase Online' : 'Modo Local'}</span>
+              <span className="hidden sm:inline">
+                {syncStatus === 'online'
+                  ? 'Supabase Online'
+                  : syncStatus === 'error'
+                  ? 'Erro Supabase'
+                  : syncStatus === 'syncing'
+                  ? 'Sincronizando...'
+                  : 'Modo Local'}
+              </span>
             </button>
 
             <button
@@ -5811,32 +5887,56 @@ export default function App() {
                       placeholder="https://xxxx.supabase.co"
                       value={supabaseUrl}
                       onChange={(e) => {
-                        setSupabaseUrl(e.target.value);
-                        localStorage.setItem(STORAGE_KEYS.SUPABASE_URL, e.target.value);
+                        const val = e.target.value.trim();
+                        setSupabaseUrl(val);
+                        localStorage.setItem(STORAGE_KEYS.SUPABASE_URL, val);
                       }}
                       className="w-full border border-slate-300 rounded px-2.5 py-1.5"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Supabase Anon Key</label>
+                    <label className="block font-bold text-slate-700 mb-1">Supabase Anon Key (public)</label>
                     <input
                       type="password"
                       placeholder="eyJhbGci..."
                       value={supabaseKey}
                       onChange={(e) => {
-                        setSupabaseKey(e.target.value);
-                        localStorage.setItem(STORAGE_KEYS.SUPABASE_KEY, e.target.value);
+                        const val = e.target.value.trim();
+                        setSupabaseKey(val);
+                        localStorage.setItem(STORAGE_KEYS.SUPABASE_KEY, val);
                       }}
                       className="w-full border border-slate-300 rounded px-2.5 py-1.5"
                     />
                   </div>
-                  <button
-                    type="button"
-                    onClick={pushAllProjectsToCloud}
-                    className="w-full bg-[#0050A5] text-white font-bold py-1.5 rounded flex items-center justify-center gap-1.5"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" /> Enviar Obras Locais para Nuvem
-                  </button>
+                  {syncMessage && (
+                    <div
+                      className={`p-2 rounded border text-[11px] font-bold ${
+                        syncStatus === 'online'
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                          : syncStatus === 'error'
+                          ? 'bg-rose-50 text-rose-800 border-rose-300'
+                          : 'bg-blue-50 text-[#0050A5] border-blue-200'
+                      }`}
+                    >
+                      {syncMessage}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => pullFromCloud(supabaseUrl, supabaseKey)}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-1.5 rounded flex items-center justify-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" /> Testar / Baixar da Nuvem
+                    </button>
+                    <button
+                      type="button"
+                      onClick={pushAllProjectsToCloud}
+                      className="bg-[#0050A5] hover:bg-[#041028] text-white font-bold py-1.5 rounded flex items-center justify-center gap-1.5"
+                    >
+                      <Cloud className="w-3.5 h-3.5" /> Enviar Obras Locais
+                    </button>
+                  </div>
                 </>
               )}
 
